@@ -1,0 +1,262 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row g-4">
+    <!-- TARJETA IZQUIERDA: SUBIR ARCHIVO O GRABAR EN VIVO CON DETECTOR DE TONO -->
+    <div class="col-md-5">
+        <div class="card border-primary shadow">
+            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                <span class="fw-bold">🎛️ Nuevo Proyecto de Audio</span>
+                <span class="badge bg-dark text-info">Cuota: {{ usage.used }}/{{ usage.limit }}</span>
+            </div>
+            <div class="card-body">
+                <!-- Pestañas: Subir Archivo vs Grabar en Vivo -->
+                <ul class="nav nav-pills nav-fill mb-3" id="inputModeTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active fw-bold" id="tab-upload-btn" data-bs-toggle="tab" data-bs-target="#tab-upload" type="button">
+                            📁 Subir Archivo
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-bold" id="tab-record-btn" data-bs-toggle="tab" data-bs-target="#tab-record" type="button">
+                            🎙️ Grabar en Vivo
+                        </button>
+                    </li>
+                </ul>
+
+                <form method="post" enctype="multipart/form-data" id="studio-upload-form">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Nombre de la canción / grabación</label>
+                        <input type="text" name="title" id="project-title-input" class="form-control" placeholder="Ej: Mi Ensayo Acústico" required>
+                    </div>
+
+                    <div class="tab-content">
+                        <!-- MODO 1: SUBIR ARCHIVO -->
+                        <div class="tab-pane fade show active" id="tab-upload">
+                            <div class="mb-3">
+                                <label class="form-label">Archivo de Audio (MP3, WAV, FLAC)</label>
+                                <input type="file" name="original_file" id="audio-file-input" class="form-control" accept="audio/*">
+                            </div>
+                        </div>
+
+                        <!-- MODO 2: GRABAR CON MICRÓFONO + DETECTOR DE TONO EN TIEMPO REAL -->
+                        <div class="tab-pane fade" id="tab-record">
+                            <div class="p-3 rounded bg-black border border-info text-center mb-3">
+                                <small class="text-secondary d-block mb-1">TONO DETECTADO EN VIVO (VOZ / INSTRUMENTO)</small>
+                                <div id="live-pitch-note" class="display-5 fw-bold text-info">--</div>
+                                <div class="small text-warning">
+                                    Tonalidad predominante: <strong id="live-session-key">--</strong> | <span id="live-pitch-hz">0 Hz</span>
+                                </div>
+
+                                <!-- Visualizador de nivel de micrófono -->
+                                <div class="progress my-3 bg-dark" style="height: 10px;">
+                                    <div id="mic-level-bar" class="progress-bar bg-success" style="width: 0%;"></div>
+                                </div>
+
+                                <div class="d-flex justify-content-center gap-2">
+                                    <button type="button" id="btn-start-rec" class="btn btn-danger fw-bold">
+                                        🔴 Iniciar Grabación
+                                    </button>
+                                    <button type="button" id="btn-stop-rec" class="btn btn-outline-light fw-bold" disabled>
+                                        ⏹️ Detener (<span id="rec-timer">00:00</span>)
+                                    </button>
+                                </div>
+
+                                <div id="recorded-preview-box" class="mt-3 d-none">
+                                    <audio id="recorded-audio-preview" controls class="w-100"></audio>
+                                    <small class="text-success d-block mt-1">✅ Grabación lista para analizar y separar</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100 fw-bold py-2" {% if not usage.can_create %}disabled{% endif %}>
+                        {% if usage.can_create %}🚀 Procesar y Analizar Tonos con IA{% else %}Límite Mensual Alcanzado{% endif %}
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- TARJETA DERECHA: LISTA DE PROYECTOS + DESCARGA ZIP + ELIMINAR -->
+    <div class="col-md-7">
+        <div class="card border-secondary">
+            <div class="card-header fw-bold d-flex justify-content-between align-items-center">
+                <span>📁 Tus Pistas Procesadas</span>
+                <small class="text-secondary">{{ projects.count }} proyectos</small>
+            </div>
+            <div class="list-group list-group-flush">
+                {% for p in projects %}
+                <div class="list-group-item bg-dark text-light d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <a href="{% url 'stem_studio:project_detail' p.id %}" class="text-decoration-none text-white fw-bold fs-6">
+                            {{ p.title }}
+                        </a>
+                        <div class="small text-secondary">
+                            {{ p.created_at|date:"d/m/Y H:i" }}
+                            {% if p.musical_key %} • <span class="text-info">Tono: {{ p.musical_key }}</span>{% endif %}
+                        </div>
+                    </div>
+
+                    <div class="d-flex align-items-center gap-2">
+                        {% if p.status == 'COMPLETED' %}
+                            <a href="{% url 'stem_studio:project_detail' p.id %}" class="btn btn-sm btn-success fw-bold">
+                                🎛️ Mezclar
+                            </a>
+                            <a href="{% url 'stem_studio:download_zip' p.id %}" class="btn btn-sm btn-outline-info" title="Descargar todos los stems en ZIP">
+                                📦 ZIP
+                            </a>
+                        {% elif p.status == 'PROCESSING' or p.status == 'PENDING' %}
+                            <a href="{% url 'stem_studio:project_detail' p.id %}" class="badge bg-warning text-dark text-decoration-none p-2">
+                                {{ p.progress }}% - Procesando...
+                            </a>
+                        {% else %}
+                            <span class="badge bg-danger">Error</span>
+                        {% endif %}
+
+                        <form method="post" action="{% url 'stem_studio:delete_project' p.id %}" class="d-inline" onsubmit="return confirm('¿Eliminar este proyecto y liberar espacio en disco?');">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Eliminar proyecto y archivos">
+                                🗑️
+                            </button>
+                        </form>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="p-4 text-center text-secondary">Aún no has subido ni grabado canciones.</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- SCRIPT DE GRABACIÓN + DETECTOR DE TONO / NOTA EN TIEMPO REAL (AUTOCORRELACIÓN) -->
+<script>
+    const NOTES_ES = ['Do (C)', 'Do# (C#)', 'Re (D)', 'Re# (D#)', 'Mi (E)', 'Fa (F)', 'Fa# (F#)', 'Sol (G)', 'Sol# (G#)', 'La (A)', 'La# (A#)', 'Si (B)'];
+    const NOTES_SHORT = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let audioCtx = null;
+    let analyser = null;
+    let micStream = null;
+    let pitchInterval = null;
+    let timerInterval = null;
+    let recSeconds = 0;
+    const noteHistogram = {};
+
+    function autoCorrelate(buf, sampleRate) {
+        let SIZE = buf.length;
+        let rms = 0;
+        for (let i = 0; i < SIZE; i++) rms += buf[i] * buf[i];
+        rms = Math.sqrt(rms / SIZE);
+        if (rms < 0.015) return { freq: -1, rms: rms };
+
+        let r1 = 0, r2 = SIZE - 1, thres = 0.2;
+        for (let i = 0; i < SIZE / 2; i++) { if (Math.abs(buf[i]) < thres) { r1 = i; break; } }
+        for (let i = 1; i < SIZE / 2; i++) { if (Math.abs(buf[SIZE - i]) < thres) { r2 = SIZE - i; break; } }
+
+        buf = buf.slice(r1, r2);
+        SIZE = buf.length;
+        const c = new Array(SIZE).fill(0);
+        for (let i = 0; i < SIZE; i++) {
+            for (let j = 0; j < SIZE - i; j++) c[i] = c[i] + buf[j] * buf[j + i];
+        }
+        let d = 0;
+        while (c[d] > c[d + 1]) d++;
+        let maxval = -1, maxpos = -1;
+        for (let i = d; i < SIZE; i++) {
+            if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
+        }
+        let T0 = maxpos;
+        return { freq: sampleRate / T0, rms: rms };
+    }
+
+    function freqToNoteInfo(freq) {
+        const noteNum = 12 * (Math.log(freq / 440) / Math.log(2));
+        const midi = Math.round(noteNum) + 69;
+        const noteIdx = ((midi % 12) + 12) % 12;
+        const octave = Math.floor(midi / 12) - 1;
+        return {
+            fullLabel: `${NOTES_ES[noteIdx]} ${octave}`,
+            shortNote: NOTES_SHORT[noteIdx]
+        };
+    }
+
+    document.getElementById('btn-start-rec').addEventListener('click', async () => {
+        try {
+            micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            recordedChunks = [];
+            Object.keys(noteHistogram).forEach(k => delete noteHistogram[k]);
+
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const source = audioCtx.createMediaStreamSource(micStream);
+            analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 2048;
+            source.connect(analyser);
+
+            mediaRecorder = new MediaRecorder(micStream);
+            mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
+
+            mediaRecorder.onstop = () => {
+                const blob = new Blob(recordedChunks, { type: 'audio/webm' });
+                const fileUrl = URL.createObjectURL(blob);
+                const preview = document.getElementById('recorded-audio-preview');
+                preview.src = fileUrl;
+                document.getElementById('recorded-preview-box').classList.remove('d-none');
+
+                // Inyectar la grabación dentro del input file del formulario para enviarlo directo a Django
+                const fileName = (document.getElementById('project-title-input').value.trim() || 'grabacion_en_vivo') + '.webm';
+                const fileObj = new File([blob], fileName, { type: 'audio/webm' });
+                const dt = new DataTransfer();
+                dt.items.add(fileObj);
+                document.getElementById('audio-file-input').files = dt.files;
+            };
+
+            mediaRecorder.start();
+            document.getElementById('btn-start-rec').disabled = true;
+            document.getElementById('btn-stop-rec').disabled = false;
+
+            recSeconds = 0;
+            timerInterval = setInterval(() => {
+                recSeconds++;
+                const m = String(Math.floor(recSeconds / 60)).padStart(2, '0');
+                const s = String(recSeconds % 60).padStart(2, '0');
+                document.getElementById('rec-timer').innerText = `${m}:${s}`;
+            }, 1000);
+
+            const buffer = new Float32Array(analyser.fftSize);
+            pitchInterval = setInterval(() => {
+                analyser.getFloatTimeDomainData(buffer);
+                const { freq, rms } = autoCorrelate(buffer, audioCtx.sampleRate);
+                const pct = Math.min(100, Math.round(rms * 400));
+                document.getElementById('mic-level-bar').style.width = `${pct}%`;
+
+                if (freq > 65 && freq < 1200) {
+                    const info = freqToNoteInfo(freq);
+                    document.getElementById('live-pitch-note').innerText = info.fullLabel;
+                    document.getElementById('live-pitch-hz').innerText = `${Math.round(freq)} Hz`;
+
+                    noteHistogram[info.shortNote] = (noteHistogram[info.shortNote] || 0) + 1;
+                    const topKey = Object.entries(noteHistogram).sort((a, b) => b[1] - a[1])[0][0];
+                    document.getElementById('live-session-key').innerText = topKey;
+                }
+            }, 90);
+
+        } catch (err) {
+            alert("No se pudo acceder al micrófono. Verifica los permisos del navegador.");
+        }
+    });
+
+    document.getElementById('btn-stop-rec').addEventListener('click', () => {
+        if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+            mediaRecorder.stop();
+        }
+        if (micStream) micStream.getTracks().forEach(t => t.stop());
+        clearInterval(pitchInterval);
+        clearInterval(timerInterval);
+        document.getElementById('btn-start-rec').disabled = false;
+        document.getElementById('btn-stop-rec').disabled = true;
+    });
+</script>
+{% endblock %}

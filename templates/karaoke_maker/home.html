@@ -1,0 +1,84 @@
+﻿{% extends 'base.html' %}
+{% block content %}
+<div class="row g-4">
+    <div class="col-md-5">
+        <div class="card border-info shadow">
+            <div class="card-header bg-info text-dark d-flex justify-content-between align-items-center">
+                <span class="fw-bold">🎤 Crear Video Karaoke con IA</span>
+                <span class="badge bg-dark text-info">Cuota: {{ usage.used }}/{{ usage.limit }}</span>
+            </div>
+            <div class="card-body">
+                <form method="post" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Título de la canción</label>
+                        <input type="text" name="title" class="form-control" placeholder="Ej: Mi Canción Favorita" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Audio de la canción (MP3, WAV)</label>
+                        <input type="file" name="original_audio" class="form-control" accept="audio/*" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Idioma de la letra</label>
+                        <select name="language" class="form-select">
+                            <option value="es" selected>Español</option>
+                            <option value="en">Inglés</option>
+                            <option value="pt">Portugués</option>
+                            <option value="auto">Detectar automáticamente</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Imagen de fondo (Opcional)</label>
+                        <input type="file" name="background_image" class="form-control" accept="image/*">
+                    </div>
+                    <button type="submit" class="btn btn-info w-100 fw-bold py-2" {% if not usage.can_create %}disabled{% endif %}>
+                        {% if usage.can_create %}🚀 Extraer Voz y Letra Palabra por Palabra{% else %}Límite Mensual Alcanzado{% endif %}
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-7">
+        <div class="card border-secondary">
+            <div class="card-header fw-bold d-flex justify-content-between align-items-center">
+                <span>🎬 Tus Videos Karaoke</span>
+                <small class="text-secondary">{{ projects.count }} proyectos</small>
+            </div>
+            <div class="list-group list-group-flush">
+                {% for p in projects %}
+                <div class="list-group-item bg-dark text-light d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <a href="{% url 'karaoke_maker:detail' p.id %}" class="text-decoration-none text-white fw-bold">
+                            {{ p.title }}
+                        </a>
+                        <div class="small text-secondary">{{ p.created_at|date:"d/m/Y H:i" }} • Idioma: {{ p.get_language_display }}</div>
+                    </div>
+
+                    <div class="d-flex align-items-center gap-2">
+                        {% if p.status == 'COMPLETED' %}
+                            <a href="{% url 'karaoke_maker:detail' p.id %}" class="btn btn-sm btn-success fw-bold">▶️ Ver Video</a>
+                        {% elif p.status == 'REVIEW_LYRICS' %}
+                            <a href="{% url 'karaoke_maker:detail' p.id %}" class="btn btn-sm btn-warning fw-bold">✏️ Editar Letra y Estilo</a>
+                        {% elif p.status == 'PROCESSING' or p.status == 'PENDING' or p.status == 'RENDERING' %}
+                            <a href="{% url 'karaoke_maker:detail' p.id %}" class="badge bg-info text-dark text-decoration-none p-2">
+                                {{ p.progress }}% - Procesando...
+                            </a>
+                        {% else %}
+                            <span class="badge bg-danger">Error</span>
+                        {% endif %}
+
+                        <form method="post" action="{% url 'karaoke_maker:delete_karaoke' p.id %}" class="d-inline" onsubmit="return confirm('¿Eliminar este video karaoke y liberar espacio en disco?');">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Eliminar">🗑️</button>
+                        </form>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="p-4 text-center text-secondary">Aún no has creado videos karaoke.</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

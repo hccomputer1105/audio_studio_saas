@@ -1,0 +1,69 @@
+﻿<!DOCTYPE html>
+<html lang="es" data-bs-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ room.name }} - Pedir Canción</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-dark text-light">
+<div class="container py-4" style="max-width: 540px;">
+    <div class="text-center mb-4">
+        <h3 class="text-warning fw-bold">🎤 {{ room.name }}</h3>
+        <p class="text-secondary small">Elige una canción y agrégala a la pantalla principal</p>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-success">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+
+    <div class="card border-info mb-4 shadow">
+        <div class="card-header bg-info text-dark fw-bold">🎶 Pedir mi Canción</div>
+        <div class="card-body">
+            <form method="post">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Tu Nombre / Apodo</label>
+                    <input type="text" name="singer_name" class="form-control" placeholder="Ej: Carlos" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Selecciona la Canción</label>
+                    <select name="project_id" class="form-select" required>
+                        {% for song in catalog %}
+                            <option value="{{ song.id }}">{{ song.title }}</option>
+                        {% empty %}
+                            <option disabled>No hay canciones listas aún</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-warning w-100 fw-bold py-2" {% if not catalog %}disabled{% endif %}>
+                    ➕ Agregar a la Fila de Karaoke
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div class="card border-secondary">
+        <div class="card-header fw-bold">📋 Fila Actual</div>
+        <ul class="list-group list-group-flush">
+            {% for item in queue_items %}
+            <li class="list-group-item bg-black text-light d-flex justify-content-between align-items-center">
+                <div>
+                    <strong class="text-info">{{ item.singer_name }}</strong> — {{ item.project.title }}
+                </div>
+                {% if item.status == 'PLAYING' %}
+                    <span class="badge bg-success">Cantando</span>
+                {% else %}
+                    <span class="badge bg-secondary">En espera</span>
+                {% endif %}
+            </li>
+            {% empty %}
+            <li class="list-group-item bg-black text-secondary text-center">Nadie en la fila todavía</li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+</body>
+</html>

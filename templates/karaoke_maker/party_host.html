@@ -1,0 +1,108 @@
+﻿{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <a href="{% url 'karaoke_maker:home' %}" class="text-decoration-none text-secondary">← Volver a Karaoke</a>
+        <h2 class="mt-1 mb-0">🎉 Modo Sala / Fiesta: {{ room.name }}</h2>
+    </div>
+    <span class="badge bg-warning text-dark fs-6 px-3 py-2">Código de Sala: {{ room.code }}</span>
+</div>
+
+<div class="row g-4">
+    <!-- PANTALLA PRINCIPAL DE REPRODUCCIÓN -->
+    <div class="col-lg-8">
+        <div class="card border-info shadow">
+            <div class="card-header bg-black d-flex justify-content-between align-items-center">
+                {% if current_item %}
+                    <span class="fw-bold text-info fs-5">🎤 Cantando ahora: <span class="text-warning">{{ current_item.singer_name }}</span> — {{ current_item.project.title }}</span>
+                {% else %}
+                    <span class="text-secondary">Esperando canciones en la fila...</span>
+                {% endif %}
+
+                <form method="post" action="{% url 'karaoke_maker:party_next' room.code %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-warning fw-bold">⏭️ Siguiente Canción</button>
+                </form>
+            </div>
+            <div class="card-body bg-black text-center p-2">
+                {% if current_item and current_item.project.output_video %}
+                    <video id="party-video-player" controls autoplay class="w-100 rounded" style="max-height: 480px;">
+                        <source src="{{ current_item.project.output_video.url }}" type="video/mp4">
+                    </video>
+                    <form id="auto-next-form" method="post" action="{% url 'karaoke_maker:party_next' room.code %}" class="d-none">
+                        {% csrf_token %}
+                    </form>
+                    <script>
+                        document.getElementById('party-video-player').addEventListener('ended', () => {
+                            document.getElementById('auto-next-form').submit();
+                        });
+                    </script>
+                {% else %}
+                    <div class="py-5 text-secondary">
+                        <h4>Escanea el código QR con tu celular para pedir la primera canción 🎶</h4>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- CÓDIGO QR + COLA EN VIVO -->
+    <div class="col-lg-4">
+        <div class="card border-warning text-center mb-3 shadow">
+            <div class="card-header bg-warning text-dark fw-bold">📱 Escanea para pedir canciones</div>
+            <div class="card-body bg-white text-dark">
+                <img src="data:image/png;base64,{{ qr_b64 }}" alt="QR Sala Karaoke" class="img-fluid mb-2" style="max-width: 190px;">
+                <div class="small text-muted text-break">{{ join_url }}</div>
+            </div>
+        </div>
+
+        <div class="card border-secondary">
+            <div class="card-header bg-black fw-bold">📋 Próximos en la Fila (<span id="queue-count">{{ upcoming_items.count }}</span>)</div>
+            <ul class="list-group list-group-flush" id="party-queue-list">
+                {% for item in upcoming_items %}
+                <li class="list-group-item bg-dark text-light d-flex justify-content-between align-items-center">
+                    <div>
+                        <strong class="text-info">{{ item.singer_name }}</strong>
+                        <div class="small text-secondary">{{ item.project.title }}</div>
+                    </div>
+                    <span class="badge bg-secondary">#{{ forloop.counter }}</span>
+                </li>
+                {% empty %}
+                <li class="list-group-item bg-dark text-secondary text-center py-3">La cola está vacía</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Actualizar cola en tiempo real cada 4 segundos cuando los invitados piden desde su teléfono
+    setInterval(() => {
+        fetch("{% url 'karaoke_maker:party_api' room.code %}")
+            .then(res => res.json())
+            .then(data => {
+                const queued = (data.queue || []).filter(i => i.status === 'QUEUED');
+                const playing = (data.queue || []).find(i => i.status === 'PLAYING');
+                if (!playing && queued.length > 0) {
+                    window.location.reload();
+                    return;
+                }
+                document.getElementById('queue-count').innerText = queued.length;
+                const listEl = document.getElementById('party-queue-list');
+                if (queued.length === 0) {
+                    listEl.innerHTML = '<li class="list-group-item bg-dark text-secondary text-center py-3">La cola está vacía</li>';
+                } else {
+                    listEl.innerHTML = queued.map((item, idx) => `
+                        <li class="list-group-item bg-dark text-light d-flex justify-content-between align-items-center">
+                            <div>
+                                <strong class="text-info">${item.singer_name}</strong>
+                                <div class="small text-secondary">${item.project__title}</div>
+                            </div>
+                            <span class="badge bg-secondary">#${idx + 1}</span>
+                        </li>
+                    `).join('');
+                }
+            });
+    }, 4000);
+</script>
+{% endblock %}

@@ -1,0 +1,432 @@
+﻿{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <a href="{% url 'karaoke_maker:home' %}" class="text-decoration-none text-secondary">← Volver a mis karaokes</a>
+        <h2 class="mt-1 mb-0">🎤 {{ project.title }}</h2>
+    </div>
+    <a href="{% url 'karaoke_maker:party_host' %}" class="btn btn-outline-warning fw-bold">
+        🎉 Abrir Modo Sala / Fiesta (QR)
+    </a>
+</div>
+
+{% if project.status == 'PENDING' or project.status == 'PROCESSING' or project.status == 'RENDERING' %}
+    <div class="card border-info p-5 shadow">
+        <div class="text-center mb-3">
+            <h4 id="k-stage-text" class="text-info fw-bold">{{ project.progress_stage }}</h4>
+            <p class="text-secondary mb-0">Progreso: <strong id="k-progress-pct" class="text-white">{{ project.progress }}%</strong></p>
+        </div>
+        <div class="progress mx-auto" style="height: 24px; max-width: 650px;">
+            <div id="k-progress-bar" class="progress-bar progress-bar-striped progress-bar-animated bg-info text-dark fw-bold" style="width: {{ project.progress }}%;">
+                {{ project.progress }}%
+            </div>
+        </div>
+    </div>
+
+    <script>
+        setInterval(() => {
+            fetch("{% url 'karaoke_maker:status_api' project.id %}")
+                .then(res => res.json())
+                .then(data => {
+                    if (data.status === 'REVIEW_LYRICS' || data.status === 'COMPLETED' || data.status === 'FAILED') {
+                        window.location.reload();
+                    } else {
+                        const pct = data.progress || 0;
+                        const bar = document.getElementById('k-progress-bar');
+                        bar.style.width = pct + '%';
+                        bar.innerText = pct + '%';
+                        document.getElementById('k-progress-pct').innerText = pct + '%';
+                        if (data.progress_stage) document.getElementById('k-stage-text').innerText = data.progress_stage;
+                    }
+                });
+        }, 2500);
+    </script>
+
+{% elif project.status == 'FAILED' %}
+    <div class="alert alert-danger">
+        <h5>Error al procesar el karaoke:</h5>
+        <pre class="mb-0">{{ project.error_message }}</pre>
+    </div>
+
+{% elif project.status == 'REVIEW_LYRICS' %}
+    <form method="post">
+        {% csrf_token %}
+        <div class="row g-4">
+            <div class="col-lg-7">
+                <div class="card border-warning shadow">
+                    <div class="card-header bg-warning text-dark fw-bold">
+                        ✏️ Paso 1: Revisa y corrige la letra antes de renderizar
+                    </div>
+                    <div class="card-body" style="max-height: 560px; overflow-y: auto;">
+                        {% if project.instrumental_audio %}
+                        <div class="mb-3 p-2 rounded bg-black border border-secondary">
+                            <audio controls class="w-100" src="{{ project.instrumental_audio.url }}"></audio>
+                        </div>
+                        {% endif %}
+
+                        {% for seg in project.word_segments %}
+                        <div class="input-group mb-2">
+                            <span class="input-group-text bg-black text-info border-secondary small" style="min-width: 85px;">{{ seg.start }}s</span>
+                            <input type="text" name="line_text_{{ forloop.counter0 }}" class="form-control bg-dark text-white border-secondary" value="{{ seg.text }}">
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-5">
+                <div class="card border-info shadow">
+                    <div class="card-header bg-info text-dark fw-bold">🎨 Paso 2: Personalización Visual</div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Color de iluminación (Barrido al cantar)</label>
+                            <input type="color" name="highlight_color" class="form-control form-control-color" value="{{ project.highlight_color }}">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Tipografía de la letra</label>
+                            <select name="font_family" class="form-select">
+                                {% for val, label in font_choices %}
+                                <option value="{{ val }}" {% if project.font_family == val %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-check form-switch mb-4">
+                            <input class="form-check-input" type="checkbox" name="show_visualizer" id="visualizer-switch" {% if project.show_visualizer %}checked{% endif %}>
+                            <label class="form-check-label fw-bold" for="visualizer-switch">🌊 Incluir espectro de ondas animado</label>
+                        </div>
+                        <button type="submit" class="btn btn-success w-100 fw-bold py-2 fs-5">🎬 Generar Video Karaoke MP4</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+
+{% else %}
+    <!-- REPRODUCTOR PRO: PITCH SCORING + GUÍA VOCAL + GRABACIÓN DE COVER/DÚO -->
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <!-- PANEL DE PITCH SCORING Y GUÍA VOCAL EN VIVO -->
+            <div class="card bg-dark border-info mb-3 shadow">
+                <div class="card-body py-2">
+                    <div class="row align-items-center g-2">
+                        <!-- Barra de Afinación en Tiempo Real -->
+                        <div class="col-md-7">
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span class="fw-bold text-info">🎯 Afinación en Vivo: <strong id="pitch-status-label" class="text-white">Activa micrófono</strong></span>
+                                <span class="fw-bold text-warning">Puntaje: <span id="live-score-val">0</span> pts</span>
+                            </div>
+                            <div class="progress bg-black border border-secondary" style="height: 16px;">
+                                <div id="pitch-accuracy-bar" class="progress-bar bg-success" style="width: 0%;"></div>
+                            </div>
+                            <div class="d-flex justify-content-between small text-secondary mt-1" style="font-size: 0.72rem;">
+                                <span>Tu nota: <strong id="singer-note-txt" class="text-light">--</strong></span>
+                                <span>Nota canción: <strong id="target-note-txt" class="text-info">--</strong></span>
+                            </div>
+                        </div>
+
+                        <!-- Control de Guía Vocal Inteligente -->
+                        <div class="col-md-5 text-md-end">
+                            <label class="small text-warning fw-bold d-block mb-1">🗣️ Guía Vocal Inteligente:</label>
+                            <select id="vocal-assist-mode" class="form-select form-select-sm bg-black text-white border-warning">
+                                <option value="off" selected>Apagada (Solo Instrumental)</option>
+                                <option value="low">Suave (Voz guía al 18%)</option>
+                                <option value="auto">Auto-Ducking (Baja cuando tú cantas)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VIDEO KARAOKE -->
+            <div class="card border-info shadow mb-3">
+                <div class="card-body bg-black text-center p-2">
+                    <video id="karaoke-video" controls class="w-100 rounded" style="max-height: 460px;">
+                        <source src="{{ project.output_video.url }}" type="video/mp4">
+                    </video>
+                    {% if project.vocals_audio %}
+                    <audio id="guide-vocals-audio" preload="auto" src="{{ project.vocals_audio.url }}"></audio>
+                    {% endif %}
+                </div>
+
+                <!-- CONTROLES DE GRABACIÓN DE COVER / DÚO -->
+                <div class="card-footer bg-dark">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <button type="button" id="btn-start-pitch-mic" class="btn btn-sm btn-outline-info fw-bold">
+                                🎙️ Activar Micrófono (Scoring)
+                            </button>
+                            <button type="button" id="btn-rec-cover" class="btn btn-sm btn-danger fw-bold">
+                                🔴 Grabar Cover / Dúo
+                            </button>
+                            <button type="button" id="btn-stop-cover" class="btn btn-sm btn-warning fw-bold d-none">
+                                ⏹️ Terminar y Mezclar Estudio
+                            </button>
+                            <div class="form-check form-check-inline ms-2 mb-0">
+                                <input class="form-check-input" type="checkbox" id="duet-mode-check">
+                                <label class="form-check-label small text-light" for="duet-mode-check">Modo Dúo (con artista)</label>
+                            </div>
+                        </div>
+
+                        <a href="{{ project.output_video.url }}" download="{{ project.title }}_Karaoke.mp4" class="btn btn-sm btn-info fw-bold">
+                            ⬇️ Video MP4
+                        </a>
+                    </div>
+
+                    <!-- Resultado del Cover Mezclado -->
+                    <div id="cover-result-box" class="mt-3 p-3 rounded bg-black border border-success {% if not project.cover_audio %}d-none{% endif %}">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <span class="text-success fw-bold">🎧 Tu Cover con Efecto Estudio Listo:</span>
+                            <div class="d-flex gap-2">
+                                <a id="dl-cover-mp3" href="{% if project.cover_audio %}{{ project.cover_audio.url }}{% else %}#{% endif %}" download="{{ project.title }}_Cover.mp3" class="btn btn-sm btn-success fw-bold">
+                                    ⬇️ Cover MP3
+                                </a>
+                                <a id="dl-cover-mp4" href="{% if project.cover_video %}{{ project.cover_video.url }}{% else %}#{% endif %}" download="{{ project.title }}_Cover.mp4" class="btn btn-sm btn-outline-success fw-bold">
+                                    ⬇️ Cover Video MP4
+                                </a>
+                            </div>
+                        </div>
+                        <audio id="cover-audio-player" controls class="w-100 mt-2" src="{% if project.cover_audio %}{{ project.cover_audio.url }}{% endif %}"></audio>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- COLUMNA DERECHA: LETRA + PUNTAJE FINAL -->
+        <div class="col-lg-4">
+            <div id="final-score-card" class="card border-warning bg-black text-center p-3 mb-3 d-none">
+                <h5 class="text-warning mb-1">🏆 ¡Canción Terminada!</h5>
+                <div class="display-4 fw-bold text-info" id="final-score-big">0 / 100</div>
+                <p class="small text-secondary mb-0" id="final-score-msg">¡Gran interpretación!</p>
+            </div>
+
+            <div class="card border-secondary">
+                <div class="card-header fw-bold">📝 Letra Sincronizada</div>
+                <div class="card-body" style="max-height: 450px; overflow-y: auto;">
+                    <pre class="text-light mb-0" style="white-space: pre-wrap; font-family: inherit;">{{ project.lyrics_text }}</pre>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const PITCH_TIMELINE = {{ pitch_timeline_json|safe }};
+        const NOTES_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+        const videoEl = document.getElementById('karaoke-video');
+        const guideAudio = document.getElementById('guide-vocals-audio');
+        const assistSelect = document.getElementById('vocal-assist-mode');
+
+        let micStream = null;
+        let audioCtx = null;
+        let analyser = null;
+        let mediaRecorder = null;
+        let coverChunks = [];
+        let isRecordingCover = false;
+        let singerIsSinging = false;
+
+        // Variables de Pitch Scoring
+        let totalScoredFrames = 0;
+        let matchedScoreSum = 0;
+
+        // 1. Sincronización de Guía Vocal Inteligente con el Video
+        if (guideAudio) {
+            videoEl.addEventListener('play', () => {
+                guideAudio.currentTime = videoEl.currentTime;
+                if (assistSelect.value !== 'off') guideAudio.play().catch(() => {});
+            });
+            videoEl.addEventListener('pause', () => guideAudio.pause());
+            videoEl.addEventListener('seeked', () => { guideAudio.currentTime = videoEl.currentTime; });
+
+            assistSelect.addEventListener('change', () => {
+                if (assistSelect.value === 'off') {
+                    guideAudio.pause();
+                } else {
+                    guideAudio.currentTime = videoEl.currentTime;
+                    if (!videoEl.paused) guideAudio.play().catch(() => {});
+                }
+            });
+        }
+
+        function autoCorrelate(buf, sampleRate) {
+            let SIZE = buf.length;
+            let rms = 0;
+            for (let i = 0; i < SIZE; i++) rms += buf[i] * buf[i];
+            rms = Math.sqrt(rms / SIZE);
+            if (rms < 0.015) return -1;
+
+            let r1 = 0, r2 = SIZE - 1, thres = 0.2;
+            for (let i = 0; i < SIZE / 2; i++) { if (Math.abs(buf[i]) < thres) { r1 = i; break; } }
+            for (let i = 1; i < SIZE / 2; i++) { if (Math.abs(buf[SIZE - i]) < thres) { r2 = SIZE - i; break; } }
+
+            buf = buf.slice(r1, r2);
+            SIZE = buf.length;
+            const c = new Array(SIZE).fill(0);
+            for (let i = 0; i < SIZE; i++) {
+                for (let j = 0; j < SIZE - i; j++) c[i] += buf[j] * buf[j + i];
+            }
+            let d = 0;
+            while (c[d] > c[d + 1]) d++;
+            let maxval = -1, maxpos = -1;
+            for (let i = d; i < SIZE; i++) {
+                if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
+            }
+            return sampleRate / maxpos;
+        }
+
+        function getTargetMidiAt(t) {
+            if (!PITCH_TIMELINE || PITCH_TIMELINE.length === 0) return null;
+            let target = null;
+            for (let i = 0; i < PITCH_TIMELINE.length; i++) {
+                if (PITCH_TIMELINE[i].t <= t) target = PITCH_TIMELINE[i].midi;
+                else break;
+            }
+            return target;
+        }
+
+        async function ensureMicrophone() {
+            if (micStream) return true;
+            try {
+                micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const src = audioCtx.createMediaStreamSource(micStream);
+                analyser = audioCtx.createAnalyser();
+                analyser.fftSize = 2048;
+                src.connect(analyser);
+
+                const buf = new Float32Array(analyser.fftSize);
+                setInterval(() => {
+                    analyser.getFloatTimeDomainData(buf);
+                    const freq = autoCorrelate(buf, audioCtx.sampleRate);
+                    singerIsSinging = (freq > 70 && freq < 1100);
+
+                    // Auto-Ducking de Guía Vocal: si el usuario canta, baja la voz guía a 5%; si se calla, sube a 25%
+                    if (guideAudio && assistSelect.value === 'auto') {
+                        guideAudio.volume = singerIsSinging ? 0.05 : 0.25;
+                    } else if (guideAudio && assistSelect.value === 'low') {
+                        guideAudio.volume = 0.18;
+                    }
+
+                    if (videoEl.paused) return;
+
+                    const targetMidi = getTargetMidiAt(videoEl.currentTime);
+                    document.getElementById('target-note-txt').innerText = targetMidi ? NOTES_NAMES[targetMidi % 12] : '--';
+
+                    if (singerIsSinging) {
+                        const singerMidi = Math.round(69 + 12 * Math.log2(freq / 440));
+                        document.getElementById('singer-note-txt').innerText = NOTES_NAMES[((singerMidi % 12) + 12) % 12];
+
+                        if (targetMidi) {
+                            // Distancia en clases de altura (permite cantar 1 octava arriba o abajo)
+                            const diff = Math.abs(((singerMidi - targetMidi) % 12 + 12) % 12);
+                            const semitoneError = Math.min(diff, 12 - diff);
+                            let frameAcc = 0;
+                            if (semitoneError === 0) frameAcc = 100;
+                            else if (semitoneError === 1) frameAcc = 80;
+                            else if (semitoneError === 2) frameAcc = 45;
+                            else frameAcc = 10;
+
+                            totalScoredFrames++;
+                            matchedScoreSum += frameAcc;
+                            const avgScore = Math.round(matchedScoreSum / totalScoredFrames);
+
+                            document.getElementById('pitch-accuracy-bar').style.width = `${frameAcc}%`;
+                            document.getElementById('live-score-val').innerText = avgScore;
+                            document.getElementById('pitch-status-label').innerText = frameAcc >= 80 ? '¡Afinado! ✨' : 'Ajustando tono...';
+                        }
+                    } else {
+                        document.getElementById('singer-note-txt').innerText = '--';
+                        document.getElementById('pitch-accuracy-bar').style.width = '0%';
+                    }
+                }, 120);
+
+                return true;
+            } catch (e) {
+                alert("Activa el permiso del micrófono en tu navegador para usar el Pitch Scoring y grabar.");
+                return false;
+            }
+        }
+
+        document.getElementById('btn-start-pitch-mic').addEventListener('click', async () => {
+            const ok = await ensureMicrophone();
+            if (ok) {
+                document.getElementById('btn-start-pitch-mic').innerText = '✅ Micrófono Activo';
+                document.getElementById('pitch-status-label').innerText = '¡Canta ahora!';
+            }
+        });
+
+        // Mostrar puntaje final al terminar el video
+        videoEl.addEventListener('ended', () => {
+            if (totalScoredFrames > 5) {
+                const finalPts = Math.round(matchedScoreSum / totalScoredFrames);
+                document.getElementById('final-score-big').innerText = `${finalPts} / 100`;
+                document.getElementById('final-score-msg').innerText =
+                    finalPts >= 85 ? '🌟 ¡Nivel Estrella! Afinación impecable.' :
+                    finalPts >= 65 ? '👏 ¡Muy bien! Buen control vocal.' :
+                    '🎤 ¡Buen intento! Activa la Guía Vocal para practicar.';
+                document.getElementById('final-score-card').classList.remove('d-none');
+            }
+        });
+
+        // 2. Grabación de Cover / Dúo con Mezcla de Estudio Automática
+        document.getElementById('btn-rec-cover').addEventListener('click', async () => {
+            const ok = await ensureMicrophone();
+            if (!ok) return;
+
+            coverChunks = [];
+            mediaRecorder = new MediaRecorder(micStream);
+            mediaRecorder.ondataavailable = e => { if (e.data.size > 0) coverChunks.push(e.data); };
+
+            mediaRecorder.onstop = async () => {
+                const blob = new Blob(coverChunks, { type: 'audio/webm' });
+                const formData = new FormData();
+                formData.append('vocal_recording', blob, 'cover_mic.webm');
+                formData.append('duet_mode', document.getElementById('duet-mode-check').checked ? 'true' : 'false');
+
+                const stopBtn = document.getElementById('btn-stop-cover');
+                stopBtn.disabled = true;
+                stopBtn.innerText = '⏳ Aplicando Efectos de Estudio...';
+
+                try {
+                    const res = await fetch("{% url 'karaoke_maker:record_cover' project.id %}", {
+                        method: 'POST',
+                        headers: { 'X-CSRFToken': '{{ csrf_token }}' },
+                        body: formData
+                    });
+                    const data = await res.json();
+                    if (data.status === 'ok') {
+                        document.getElementById('cover-result-box').classList.remove('d-none');
+                        document.getElementById('cover-audio-player').src = data.cover_audio_url + '?t=' + Date.now();
+                        document.getElementById('dl-cover-mp3').href = data.cover_audio_url;
+                        if (data.cover_video_url) {
+                            document.getElementById('dl-cover-mp4').href = data.cover_video_url;
+                        }
+                    }
+                } catch (err) {
+                    alert("Error al mezclar el cover.");
+                } finally {
+                    stopBtn.classList.add('d-none');
+                    stopBtn.disabled = false;
+                    stopBtn.innerText = '⏹️ Terminar y Mezclar Estudio';
+                    document.getElementById('btn-rec-cover').classList.remove('d-none');
+                }
+            };
+
+            videoEl.currentTime = 0;
+            videoEl.play();
+            mediaRecorder.start();
+            isRecordingCover = true;
+
+            document.getElementById('btn-rec-cover').classList.add('d-none');
+            document.getElementById('btn-stop-cover').classList.remove('d-none');
+        });
+
+        document.getElementById('btn-stop-cover').addEventListener('click', () => {
+            videoEl.pause();
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                mediaRecorder.stop();
+            }
+            isRecordingCover = false;
+        });
+    </script>
+{% endif %}
+{% endblock %}

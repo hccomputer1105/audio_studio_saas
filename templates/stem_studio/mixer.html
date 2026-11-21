@@ -1,0 +1,202 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <a href="{% url 'stem_studio:home' %}" class="text-decoration-none text-secondary">← Volver a mis pistas</a>
+        <h2 class="mt-1">🎛️ {{ project.title }}</h2>
+    </div>
+</div>
+
+{% if project.status == 'PENDING' or project.status == 'PROCESSING' %}
+    <!-- Pantalla de espera automática -->
+    <div class="card border-warning text-center p-5">
+        <div class="spinner-border text-warning mx-auto mb-3" role="status" style="width: 3rem; height: 3rem;"></div>
+        <h4>La Inteligencia Artificial está separando los instrumentos...</h4>
+        <p class="text-secondary">Esto suele tardar entre 30 segundos y 2 minutos dependiendo de la duración del audio. La página se actualizará sola.</p>
+    </div>
+
+    <script>
+        setInterval(() => {
+            fetch("{% url 'stem_studio:status_api' project.id %}")
+                .then(res => res.json())
+                .then(data => {
+                    if (data.status === 'COMPLETED' || data.status === 'FAILED') {
+                        window.location.reload();
+                    }
+                });
+        }, 4000);
+    </script>
+
+{% elif project.status == 'FAILED' %}
+    <div class="alert alert-danger">
+        <h5>Ocurrió un error al procesar el audio:</h5>
+        <pre class="mb-0">{{ project.error_message }}</pre>
+    </div>
+
+{% else %}
+    <!-- CONSOLA MULTIPISTA -->
+    <div class="card border-secondary mb-4">
+        <div class="card-body d-flex flex-wrap align-items-center gap-3">
+            <button id="btn-play" class="btn btn-success px-4">▶️ Reproducir Todo</button>
+            <button id="btn-pause" class="btn btn-warning px-4">⏸️ Pausar</button>
+            <button id="btn-stop" class="btn btn-danger px-3">⏹️ Detener</button>
+            
+            <div class="flex-grow-1 mx-3">
+                <input type="range" id="seek-bar" class="form-range" min="0" max="100" value="0" step="0.1">
+            </div>
+            <span id="time-display" class="font-monospace">00:00 / 00:00</span>
+        </div>
+    </div>
+
+    <!-- Pistas Individuales -->
+    <div class="row g-3">
+        {% for stem in stems %}
+        <div class="col-12">
+            <div class="card bg-dark border-secondary stem-row" data-url="{{ stem.audio_file.url }}" data-id="{{ stem.id }}">
+                <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <div style="min-width: 200px;">
+                        <h5 class="mb-0">{{ stem.get_instrument_display }}</h5>
+                    </div>
+
+                    <!-- Controles Mute / Solo / Volumen -->
+                    <div class="d-flex align-items-center gap-3 flex-grow-1">
+                        <button type="button" class="btn btn-outline-danger btn-sm btn-mute fw-bold" style="width: 95px;">
+                            🔊 Activo
+                        </button>
+                        <button type="button" class="btn btn-outline-info btn-sm btn-solo fw-bold" style="width: 75px;">
+                            Solo
+                        </button>
+                        <div class="d-flex align-items-center gap-2 flex-grow-1" style="max-width: 250px;">
+                            <small class="text-secondary">Vol</small>
+                            <input type="range" class="form-range vol-slider" min="0" max="1" step="0.05" value="1">
+                        </div>
+                    </div>
+
+                    <!-- Descarga individual -->
+                    <div>
+                        <a href="{{ stem.audio_file.url }}" download="{{ project.title }}_{{ stem.instrument }}.mp3" class="btn btn-outline-light btn-sm">
+                            ⬇️ Descargar MP3
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <script>
+        // Motor de sincronización multipista con HTML5 Audio sincronizado
+        const rows = document.querySelectorAll('.stem-row');
+        const tracks = [];
+        let isPlaying = false;
+
+        rows.forEach(row => {
+            const audio = new Audio(row.dataset.url);
+            audio.preload = 'auto';
+            
+            const btnMute = row.querySelector('.btn-mute');
+            const btnSolo = row.querySelector('.btn-solo');
+            const volSlider = row.querySelector('.vol-slider');
+
+            const trackObj = {
+                audio: audio,
+                muted: false,
+                solo: false,
+                volume: 1,
+                btnMute: btnMute,
+                btnSolo: btnSolo
+            };
+
+            btnMute.addEventListener('click', () => {
+                trackObj.muted = !trackObj.muted;
+                updateAudioStates();
+            });
+
+            btnSolo.addEventListener('click', () => {
+                trackObj.solo = !trackObj.solo;
+                updateAudioStates();
+            });
+
+            volSlider.addEventListener('input', (e) => {
+                trackObj.volume = parseFloat(e.target.value);
+                updateAudioStates();
+            });
+
+            tracks.push(trackObj);
+        });
+
+        function updateAudioStates() {
+            const anySolo = tracks.some(t => t.solo);
+
+            tracks.forEach(t => {
+                // Actualizar botones visuales
+                if (t.muted) {
+                    t.btnMute.classList.replace('btn-outline-danger', 'btn-danger');
+                    t.btnMute.textContent = '🔇 Apagado';
+                } else {
+                    t.btnMute.classList.replace('btn-danger', 'btn-outline-danger');
+                    t.btnMute.textContent = '🔊 Activo';
+                }
+
+                if (t.solo) {
+                    t.btnSolo.classList.replace('btn-outline-info', 'btn-info');
+                } else {
+                    t.btnSolo.classList.replace('btn-info', 'btn-outline-info');
+                }
+
+                // Determinar si suena o no
+                const shouldPlay = anySolo ? t.solo : !t.muted;
+                t.audio.muted = !shouldPlay;
+                t.audio.volume = t.volume;
+            });
+        }
+
+        const masterTrack = tracks[0]?.audio;
+        const seekBar = document.getElementById('seek-bar');
+        const timeDisplay = document.getElementById('time-display');
+
+        function formatTime(sec) {
+            if (isNaN(sec)) return "00:00";
+            const m = Math.floor(sec / 60).toString().padStart(2, '0');
+            const s = Math.floor(sec % 60).toString().padStart(2, '0');
+            return `${m}:${s}`;
+        }
+
+        document.getElementById('btn-play').addEventListener('click', () => {
+            const syncTime = masterTrack.currentTime;
+            tracks.forEach(t => {
+                t.audio.currentTime = syncTime;
+                t.audio.play();
+            });
+            isPlaying = true;
+        });
+
+        document.getElementById('btn-pause').addEventListener('click', () => {
+            tracks.forEach(t => t.audio.pause());
+            isPlaying = false;
+        });
+
+        document.getElementById('btn-stop').addEventListener('click', () => {
+            tracks.forEach(t => {
+                t.audio.pause();
+                t.audio.currentTime = 0;
+            });
+            isPlaying = false;
+        });
+
+        if (masterTrack) {
+            masterTrack.addEventListener('timeupdate', () => {
+                if (masterTrack.duration) {
+                    seekBar.value = (masterTrack.currentTime / masterTrack.duration) * 100;
+                    timeDisplay.textContent = `${formatTime(masterTrack.currentTime)} / ${formatTime(masterTrack.duration)}`;
+                }
+            });
+
+            seekBar.addEventListener('input', () => {
+                const newTime = (seekBar.value / 100) * masterTrack.duration;
+                tracks.forEach(t => t.audio.currentTime = newTime);
+            });
+        }
+    </script>
+{% endif %}
+{% endblock %}

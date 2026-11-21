@@ -1,0 +1,91 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2 class="mb-4">🛡️ Gestión de Roles y Permisos por Aplicación</h2>
+
+<div class="row g-4 mb-5">
+    <!-- Crear Nuevo Rol -->
+    <div class="col-md-6">
+        <div class="card border-secondary">
+            <div class="card-header fw-bold">1. Crear Nuevo Rol</div>
+            <div class="card-body">
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="create_role">
+                    <div class="mb-2">{{ role_form.name.label_tag }} {{ role_form.name }}</div>
+                    <div class="mb-2">{{ role_form.description.label_tag }} {{ role_form.description }}</div>
+                    <div class="form-check mb-2">
+                        {{ role_form.can_access_stem_studio }} {{ role_form.can_access_stem_studio.label_tag }}
+                    </div>
+                    <div class="form-check mb-2">
+                        {{ role_form.can_access_karaoke }} {{ role_form.can_access_karaoke.label_tag }}
+                    </div>
+                    <div class="mb-3">{{ role_form.max_file_size_mb.label_tag }} {{ role_form.max_file_size_mb }}</div>
+                    <button type="submit" class="btn btn-warning w-100">Guardar Rol</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Crear Nuevo Usuario -->
+    <div class="col-md-6">
+        <div class="card border-secondary">
+            <div class="card-header fw-bold">2. Crear Usuario y Asignar Rol</div>
+            <div class="card-body">
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="create_user">
+                    <div class="mb-2">{{ user_form.username.label_tag }} {{ user_form.username }}</div>
+                    <div class="mb-2">{{ user_form.email.label_tag }} {{ user_form.email }}</div>
+                    <div class="mb-2">{{ user_form.password.label_tag }} {{ user_form.password }}</div>
+                    <div class="mb-3">{{ user_form.role.label_tag }} {{ user_form.role }}</div>
+                    <button type="submit" class="btn btn-success w-100">Crear Usuario</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Tabla de Usuarios y Permisos Activos -->
+<div class="card border-secondary">
+    <div class="card-header fw-bold">3. Usuarios Registrados y Acceso a Módulos</div>
+    <div class="table-responsive">
+        <table class="table table-dark table-striped mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th>Usuario</th>
+                    <th>Rol Actual</th>
+                    <th>Separador Instrumentos</th>
+                    <th>Karaoke Maker</th>
+                    <th>Cambiar Rol</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for u in users %}
+                <tr>
+                    <td><strong>{{ u.username }}</strong><br><small class="text-secondary">{{ u.email }}</small></td>
+                    <td><span class="badge bg-primary">{{ u.profile.role.name|default:"Sin Rol" }}</span></td>
+                    <td>{% if u.profile.role.can_access_stem_studio %}✅ Sí{% else %}❌ No{% endif %}</td>
+                    <td>{% if u.profile.role.can_access_karaoke %}✅ Sí{% else %}❌ No{% endif %}</td>
+                    <td>
+                        <form method="post" class="d-flex gap-2">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="update_user_role">
+                            <input type="hidden" name="user_id" value="{{ u.id }}">
+                            <select name="role_id" class="form-select form-select-sm">
+                                <option value="">-- Sin acceso --</option>
+                                {% for r in roles %}
+                                    <option value="{{ r.id }}" {% if u.profile.role.id == r.id %}selected{% endif %}>{{ r.name }}</option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="btn btn-sm btn-outline-light">Aplicar</button>
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5" class="text-center text-secondary py-3">Aún no has creado usuarios secundarios.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

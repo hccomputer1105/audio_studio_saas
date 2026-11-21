@@ -1,0 +1,67 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+    <div>
+        <h2 class="mb-0">Bienvenido, {{ user.username }}</h2>
+        <span class="text-secondary">
+            Plan / Rol actual: 
+            <strong class="text-info">
+                {% if user.is_owner or user.is_superuser %}Dueño (Acceso Total){% elif user.profile.role %}{{ user.profile.role.name }}{% else %}Sin Rol Asignado{% endif %}
+            </strong>
+        </span>
+    </div>
+
+    {% with usage=user.profile.get_monthly_usage %}
+    <div class="card bg-dark border-secondary px-3 py-2" style="min-width: 260px;">
+        <div class="d-flex justify-content-between small mb-1">
+            <span class="text-secondary">Cuota mensual de canciones:</span>
+            <strong class="text-info">{{ usage.used }} / {{ usage.limit }}</strong>
+        </div>
+        {% if usage.limit != 'Ilimitado' %}
+        <div class="progress" style="height: 8px;">
+            <div class="progress-bar {% if usage.percent >= 90 %}bg-danger{% else %}bg-info{% endif %}" style="width: {{ usage.percent }}%;"></div>
+        </div>
+        {% endif %}
+    </div>
+    {% endwith %}
+</div>
+
+<div class="row g-4">
+    {% if can_stem_studio %}
+    <div class="col-md-6">
+        <div class="card h-100 border-primary">
+            <div class="card-body">
+                <h4 class="card-title text-primary">🎛️ Separador y Editor de Instrumentos</h4>
+                <p class="card-text text-secondary">Graba tu voz o instrumento en vivo, separa pistas, detecta acordes por instrumento, cambia de tono y exporta tu mezcla.</p>
+                <a href="{% url 'stem_studio:home' %}" class="btn btn-primary">Abrir Estudio</a>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if can_karaoke %}
+    <div class="col-md-6">
+        <div class="card h-100 border-info">
+            <div class="card-body">
+                <h4 class="card-title text-info">🎤 Creador de Karaoke con IA</h4>
+                <p class="card-text text-secondary">Elimina la voz principal, transcribe la letra automáticamente y genera videos karaoke listos para descargar.</p>
+                <a href="{% url 'karaoke_maker:home' %}" class="btn btn-info">Crear Karaoke</a>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if can_music_creator %}
+<div class="col-md-4">
+    <div class="card h-100 border-warning">
+        <div class="card-body">
+            <h4 class="card-title text-warning">🎼 Compositor Musical IA</h4>
+            <p class="card-text text-secondary">Crea letras desde una idea, detecta tu tono vocal, añade instrumentos y transforma tu canción en distintos géneros.</p>
+            <a href="{% url 'music_creator:home' %}" class="btn btn-warning fw-bold">Abrir Compositor</a>
+        </div>
+    </div>
+</div>
+{% endif %}
+</div>
+{% endblock %}
+

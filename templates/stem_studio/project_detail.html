@@ -1,0 +1,756 @@
+﻿{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <div>
+        <a href="{% url 'stem_studio:home' %}" class="text-decoration-none text-secondary">← Volver a mis pistas</a>
+        <h2 class="mt-1 mb-0">🎛️ {{ project.title }}</h2>
+    </div>
+    {% if project.status == 'COMPLETED' %}
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        <span class="badge bg-dark border border-info text-info fs-6 px-3 py-2">
+            🎼 Tono Original: <strong id="base-key">{{ project.musical_key|default:"-" }}</strong>
+            → Real: <strong id="current-key" class="text-warning">{{ project.musical_key|default:"-" }}</strong>
+        </span>
+        <span class="badge bg-dark border border-secondary text-light fs-6 px-3 py-2">
+            ⏱️ {{ project.bpm|default:120 }} BPM
+        </span>
+    </div>
+    {% endif %}
+</div>
+
+{% if project.status == 'PENDING' or project.status == 'PROCESSING' %}
+    <div class="card border-primary p-5 shadow">
+        <div class="text-center mb-3">
+            <h4 id="stage-text" class="text-info fw-bold">{{ project.progress_stage }}</h4>
+            <p class="text-secondary mb-0">Porcentaje completado: <strong id="progress-pct" class="text-white">{{ project.progress }}%</strong></p>
+        </div>
+
+        <div class="progress mx-auto" style="height: 24px; max-width: 650px;">
+            <div id="progress-bar-fill"
+                 class="progress-bar progress-bar-striped progress-bar-animated bg-info text-dark fw-bold"
+                 role="progressbar"
+                 style="width: {{ project.progress }}%;">
+                {{ project.progress }}%
+            </div>
+        </div>
+    </div>
+
+    <script>
+        setInterval(() => {
+            fetch("{% url 'stem_studio:status_api' project.id %}")
+                .then(res => res.json())
+                .then(data => {
+                    if (data.status === 'COMPLETED' || data.status === 'FAILED') {
+                        window.location.reload();
+                    } else {
+                        const pct = data.progress || 0;
+                        const bar = document.getElementById('progress-bar-fill');
+                        bar.style.width = pct + '%';
+                        bar.innerText = pct + '%';
+                        document.getElementById('progress-pct').innerText = pct + '%';
+                        if (data.progress_stage) {
+                            document.getElementById('stage-text').innerText = data.progress_stage;
+                        }
+                    }
+                });
+        }, 2500);
+    </script>
+
+{% elif project.status == 'FAILED' %}
+    <div class="alert alert-danger">
+        <h5>Ocurrió un error al procesar el audio:</h5>
+        <pre class="mb-0">{{ project.error_message }}</pre>
+    </div>
+
+{% else %}
+    <!-- CONSOLA MAESTRA DE TRANSPORTE, PITCH, TEMPO Y EXPORTACIÓN -->
+    <div class="card bg-dark border-info mb-4 shadow">
+        <div class="card-body">
+            <div class="row g-3 align-items-center">
+                <div class="col-lg-4 d-flex align-items-center gap-3">
+                    <button id="btn-play-pause" class="btn btn-info fw-bold px-3 py-2" disabled>
+                        ⏳ Cargando...
+                    </button>
+                    <div class="flex-grow-1">
+                        <input type="range" id="seek-bar" class="form-range" min="0" max="100" step="0.1" value="0" disabled>
+                        <div class="d-flex justify-content-between small text-secondary">
+                            <span id="time-current">00:00</span>
+                            <span id="time-total">00:00</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-6 col-lg-2">
+                    <label class="form-label small text-info mb-1 fw-bold">
+                        🎹 Tono: <span id="pitch-val" class="text-white">0</span> st
+                    </label>
+                    <input type="range" id="pitch-slider" class="form-range" min="-6" max="6" step="1" value="0">
+                </div>
+
+                <div class="col-6 col-lg-2">
+                    <label class="form-label small text-warning mb-1 fw-bold">
+                        ⚡ Tempo: <span id="tempo-val" class="text-white">1.00</span>x
+                    </label>
+                    <input type="range" id="tempo-slider" class="form-range" min="0.70" max="1.30" step="0.05" value="1.00">
+                </div>
+
+                <div class="col-lg-4 d-flex flex-wrap justify-content-lg-end gap-2">
+                    <a id="btn-download-pdf" href="{% url 'stem_studio:download_pdf' project.id %}?semitones=0&capo=0" class="btn btn-outline-warning btn-sm fw-bold">
+                        📄 Cifrado PDF
+                    </a>
+                    <a href="{% url 'stem_studio:download_zip' project.id %}" class="btn btn-outline-info btn-sm fw-bold">
+                        📦 Stems (.ZIP)
+                    </a>
+                    <button onclick="exportMix('mp3')" id="btn-export-mp3" class="btn btn-success btn-sm fw-bold">
+                        💾 MP3
+                    </button>
+                    <button onclick="exportMix('wav')" id="btn-export-wav" class="btn btn-outline-success btn-sm">
+                        WAV
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PANEL INTERACTIVO DE DIAGRAMAS DE ACORDES (GUITARRA + PIANO) Y CAPOTRASTE VIRTUAL -->
+    <div class="card border-warning mb-4 shadow">
+        <div class="card-header bg-black d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <span class="fw-bold text-warning">🎸🎹 Diagramas Interactivos de Acordes en Vivo</span>
+                <small class="text-secondary d-block d-md-inline ms-md-2">(Haz clic en cualquier acorde del cifrado o reproduce la pista)</small>
+            </div>
+
+            <!-- SELECTOR DE CAPOTRASTE VIRTUAL -->
+            <div class="d-flex align-items-center gap-2">
+                <label for="capo-select" class="small fw-bold text-info mb-0">📎 Capotraste Virtual:</label>
+                <select id="capo-select" class="form-select form-select-sm bg-dark text-white border-info" style="width: auto;">
+                    <option value="0" selected>Sin Capo (Traste 0)</option>
+                    <option value="1">Capo Traste 1</option>
+                    <option value="2">Capo Traste 2</option>
+                    <option value="3">Capo Traste 3</option>
+                    <option value="4">Capo Traste 4</option>
+                    <option value="5">Capo Traste 5</option>
+                    <option value="6">Capo Traste 6</option>
+                    <option value="7">Capo Traste 7</option>
+                    <option value="8">Capo Traste 8</option>
+                    <option value="9">Capo Traste 9</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="card-body bg-dark">
+            <!-- Aviso inteligente de Capotraste -->
+            <div id="capo-banner" class="alert alert-info py-2 px-3 mb-3 d-flex flex-wrap justify-content-between align-items-center">
+                <span id="capo-advice-text" class="fw-bold">
+                    Tono de la canción: {{ project.musical_key|default:"C" }} (Posición abierta sin capo)
+                </span>
+                <span class="badge bg-dark text-warning border border-warning" id="active-chord-pill">
+                    Acorde activo: {{ project.musical_key|default:"C" }}
+                </span>
+            </div>
+
+            <div class="row g-4 align-items-center text-center">
+                <!-- DIAGRAMA MÁSTIL DE GUITARRA -->
+                <div class="col-md-5">
+                    <div class="p-3 rounded bg-black border border-secondary h-100">
+                        <div class="small text-secondary mb-1">GUITARRA (Postura de dedos)</div>
+                        <h4 class="text-warning fw-bold mb-2" id="guitar-chord-title">-</h4>
+                        <div id="guitar-diagram-box" class="d-flex justify-content-center"></div>
+                    </div>
+                </div>
+
+                <!-- DIAGRAMA TECLADO DE PIANO -->
+                <div class="col-md-7">
+                    <div class="p-3 rounded bg-black border border-secondary h-100">
+                        <div class="small text-secondary mb-1">PIANO / TECLADO (Tono real sonando)</div>
+                        <h4 class="text-info fw-bold mb-2" id="piano-chord-title">-</h4>
+                        <div id="piano-diagram-box" class="d-flex justify-content-center overflow-auto"></div>
+                        <div class="small text-secondary mt-2" id="piano-notes-label">Notas: -</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MEZCLADOR MULTIPISTA CON DETECCIÓN DE ACORDES EN VIVO -->
+    <div class="card border-secondary mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center bg-black">
+            <span class="fw-bold">🎚️ Mezclador Multipista en Tiempo Real</span>
+            <small class="text-secondary">Acorde en vivo a la derecha de cada pista</small>
+        </div>
+        <div class="card-body">
+            {% for stem in project.stems.all %}
+            <div class="row align-items-center py-3 border-bottom border-secondary stem-row" data-instrument="{{ stem.instrument }}" data-url="{{ stem.audio_file.url }}">
+                <div class="col-md-3 fw-bold fs-5">
+                    {% if stem.instrument == 'vocals' %}🎤{% elif stem.instrument == 'drums' %}🥁{% elif stem.instrument == 'bass' %}🎸{% elif stem.instrument == 'guitar' %}⚡{% elif stem.instrument == 'piano' %}🎹{% else %}🎻{% endif %}
+                    {{ stem.get_instrument_display }}
+                </div>
+
+                <div class="col-md-6 d-flex align-items-center gap-2 my-2 my-md-0">
+                    <button type="button" class="btn btn-sm btn-outline-danger btn-mute fw-bold" style="min-width: 82px;" onclick="toggleMute('{{ stem.instrument }}')">
+                        🔊 Activo
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-info btn-solo fw-bold" onclick="toggleSolo('{{ stem.instrument }}')">
+                        Solo
+                    </button>
+                    <span class="small text-secondary ms-2">Vol</span>
+                    <input type="range" class="form-range vol-slider" min="0" max="1" step="0.01" value="1" oninput="changeVolume('{{ stem.instrument }}', this.value)">
+                </div>
+
+                <div class="col-md-3 d-flex justify-content-md-end align-items-center gap-2">
+                    {% if stem.instrument != 'drums' %}
+                    <div class="px-3 py-1 rounded bg-black border border-info text-center" style="min-width: 85px; cursor: pointer;"
+                         onclick="inspectBadgeChord('{{ stem.instrument }}')" title="Haz clic para ver este acorde en guitarra y piano">
+                        <small class="d-block text-secondary" style="font-size: 0.65rem; line-height: 1;">TONO</small>
+                        <span id="chord-badge-{{ stem.instrument }}" class="fw-bold text-info fs-5">-</span>
+                    </div>
+                    {% else %}
+                    <div class="px-3 py-1 rounded bg-black border border-secondary text-center" style="min-width: 85px;">
+                        <small class="d-block text-secondary" style="font-size: 0.65rem; line-height: 1;">RITMO</small>
+                        <span class="fw-bold text-secondary fs-6">Percusión</span>
+                    </div>
+                    {% endif %}
+
+                    <a href="{{ stem.audio_file.url }}" download="{{ project.title }}_{{ stem.instrument }}.mp3" class="btn btn-sm btn-outline-light" title="Descargar pista individual">
+                        ⬇️
+                    </a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- CIFRADO INTERACTIVO CLICABLE -->
+    <div class="card border-secondary">
+        <div class="card-header bg-black d-flex justify-content-between align-items-center">
+            <span class="fw-bold">🎼 Letra y Cifrado Interactivo (Haz clic en cualquier acorde para ver sus dedos)</span>
+        </div>
+        <div class="card-body bg-dark" id="lyrics-sheet-container" style="max-height: 420px; overflow-y: auto; font-family: 'Courier New', monospace;">
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <script>
+        const CHORDS_TIMELINE = {{ chords_timeline_json|safe }};
+        const LYRICS_CHORDS = {{ lyrics_chords_json|safe }};
+        const BASE_KEY = "{{ project.musical_key|default:'C' }}";
+        const NOTES_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+        // Base de datos de posturas de Guitarra (cuerdas 6 a 1: E A D G B e; -1 = X muteada, 0 = al aire)
+        const GUITAR_CHORDS = {
+            'C':   { frets: [-1, 3, 2, 0, 1, 0], fingers: [0, 3, 2, 0, 1, 0], baseFret: 1 },
+            'Cm':  { frets: [-1, 3, 5, 5, 4, 3], fingers: [0, 1, 3, 4, 2, 1], baseFret: 3, barre: 3 },
+            'C#':  { frets: [-1, 4, 6, 6, 6, 4], fingers: [0, 1, 2, 3, 4, 1], baseFret: 4, barre: 4 },
+            'C#m': { frets: [-1, 4, 6, 6, 5, 4], fingers: [0, 1, 3, 4, 2, 1], baseFret: 4, barre: 4 },
+            'D':   { frets: [-1, -1, 0, 2, 3, 2], fingers: [0, 0, 0, 1, 3, 2], baseFret: 1 },
+            'Dm':  { frets: [-1, -1, 0, 2, 3, 1], fingers: [0, 0, 0, 2, 3, 1], baseFret: 1 },
+            'D#':  { frets: [-1, 6, 8, 8, 8, 6], fingers: [0, 1, 2, 3, 4, 1], baseFret: 6, barre: 6 },
+            'D#m': { frets: [-1, 6, 8, 8, 7, 6], fingers: [0, 1, 3, 4, 2, 1], baseFret: 6, barre: 6 },
+            'E':   { frets: [0, 2, 2, 1, 0, 0], fingers: [0, 2, 3, 1, 0, 0], baseFret: 1 },
+            'Em':  { frets: [0, 2, 2, 0, 0, 0], fingers: [0, 2, 3, 0, 0, 0], baseFret: 1 },
+            'F':   { frets: [1, 3, 3, 2, 1, 1], fingers: [1, 3, 4, 2, 1, 1], baseFret: 1, barre: 1 },
+            'Fm':  { frets: [1, 3, 3, 1, 1, 1], fingers: [1, 3, 4, 1, 1, 1], baseFret: 1, barre: 1 },
+            'F#':  { frets: [2, 4, 4, 3, 2, 2], fingers: [1, 3, 4, 2, 1, 1], baseFret: 2, barre: 2 },
+            'F#m': { frets: [2, 4, 4, 2, 2, 2], fingers: [1, 3, 4, 1, 1, 1], baseFret: 2, barre: 2 },
+            'G':   { frets: [3, 2, 0, 0, 0, 3], fingers: [2, 1, 0, 0, 0, 3], baseFret: 1 },
+            'Gm':  { frets: [3, 5, 5, 3, 3, 3], fingers: [1, 3, 4, 1, 1, 1], baseFret: 3, barre: 3 },
+            'G#':  { frets: [4, 6, 6, 5, 4, 4], fingers: [1, 3, 4, 2, 1, 1], baseFret: 4, barre: 4 },
+            'G#m': { frets: [4, 6, 6, 4, 4, 4], fingers: [1, 3, 4, 1, 1, 1], baseFret: 4, barre: 4 },
+            'A':   { frets: [-1, 0, 2, 2, 2, 0], fingers: [0, 0, 1, 2, 3, 0], baseFret: 1 },
+            'Am':  { frets: [-1, 0, 2, 2, 1, 0], fingers: [0, 0, 2, 3, 1, 0], baseFret: 1 },
+            'A#':  { frets: [-1, 1, 3, 3, 3, 1], fingers: [0, 1, 2, 3, 4, 1], baseFret: 1, barre: 1 },
+            'A#m': { frets: [-1, 1, 3, 3, 2, 1], fingers: [0, 1, 3, 4, 2, 1], baseFret: 1, barre: 1 },
+            'B':   { frets: [-1, 2, 4, 4, 4, 2], fingers: [0, 1, 2, 3, 4, 1], baseFret: 2, barre: 2 },
+            'Bm':  { frets: [-1, 2, 4, 4, 3, 2], fingers: [0, 1, 3, 4, 2, 1], baseFret: 2, barre: 2 }
+        };
+
+        const players = {};
+        const trackState = {};
+        let isPlaying = false;
+        let durationSec = 0;
+        let currentOffset = 0;
+        let playStartedAt = 0;
+        let currentSemitones = 0;
+        let currentCapo = 0;
+        let currentTempo = 1.0;
+        let selectedChordSounding = BASE_KEY || 'C';
+
+        function transposeChord(chord, semitones) {
+            if (!chord || chord === '-' || chord === 'N.C.' || semitones === 0) return chord;
+            const isMinor = chord.endsWith('m');
+            const root = isMinor ? chord.slice(0, -1) : chord;
+            const idx = NOTES_SHARP.indexOf(root);
+            if (idx === -1) return chord;
+            const newIdx = ((idx + semitones) % 12 + 12) % 12;
+            return NOTES_SHARP[newIdx] + (isMinor ? 'm' : '');
+        }
+
+        function getChordMidiNotes(chordName) {
+            if (!chordName || chordName === '-') return [];
+            const isMinor = chordName.endsWith('m');
+            const root = isMinor ? chordName.slice(0, -1) : chordName;
+            const rootIdx = NOTES_SHARP.indexOf(root);
+            if (rootIdx === -1) return [];
+            const third = isMinor ? 3 : 4;
+            const fifth = 7;
+            // Posicionar en octava central (0..23 sobre 2 octavas)
+            return [rootIdx, rootIdx + third, rootIdx + fifth];
+        }
+
+        // Renderizar diagrama SVG de Guitarra
+        function renderGuitarSVG(shapeChord) {
+            const box = document.getElementById('guitar-diagram-box');
+            const data = GUITAR_CHORDS[shapeChord];
+            if (!data) {
+                box.innerHTML = '<div class="text-secondary py-4">Sin acorde activo</div>';
+                return;
+            }
+
+            const width = 180, height = 210;
+            const leftPad = 32, topPad = 32;
+            const strGap = 24, fretGap = 32;
+            const baseFret = data.baseFret || 1;
+
+            let svg = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`;
+
+            // Cejilla superior (nut) o número de traste inicial
+            if (baseFret === 1) {
+                svg += `<line x1="${leftPad}" y1="${topPad}" x2="${leftPad + strGap * 5}" y2="${topPad}" stroke="#f8fafc" stroke-width="5"/>`;
+            } else {
+                svg += `<text x="6" y="${topPad + 22}" fill="#38bdf8" font-size="13" font-weight="bold">${baseFret}fr</text>`;
+                svg += `<line x1="${leftPad}" y1="${topPad}" x2="${leftPad + strGap * 5}" y2="${topPad}" stroke="#94a3b8" stroke-width="2"/>`;
+            }
+
+            // Trastes horizontales (5 trastes visibles)
+            for (let f = 1; f <= 5; f++) {
+                const y = topPad + f * fretGap;
+                svg += `<line x1="${leftPad}" y1="${y}" x2="${leftPad + strGap * 5}" y2="${y}" stroke="#475569" stroke-width="1.5"/>`;
+            }
+
+            // 6 Cuerdas verticales
+            for (let s = 0; s < 6; s++) {
+                const x = leftPad + s * strGap;
+                svg += `<line x1="${x}" y1="${topPad}" x2="${x}" y2="${topPad + fretGap * 5}" stroke="#cbd5e1" stroke-width="${2.2 - s * 0.2}"/>`;
+            }
+
+            // Barra / Cejilla de dedo 1 si aplica
+            if (data.barre) {
+                const relFret = data.barre - baseFret + 1;
+                const y = topPad + (relFret - 0.5) * fretGap;
+                let firstStr = data.frets.findIndex(f => f === data.barre);
+                if (firstStr < 0) firstStr = 0;
+                const x1 = leftPad + firstStr * strGap;
+                const x2 = leftPad + 5 * strGap;
+                svg += `<rect x="${x1 - 7}" y="${y - 7}" width="${x2 - x1 + 14}" height="14" rx="7" fill="#f59e0b" opacity="0.85"/>`;
+            }
+
+            // Puntos de dedos, X y O
+            data.frets.forEach((fret, sIdx) => {
+                const x = leftPad + sIdx * strGap;
+                if (fret === -1) {
+                    svg += `<text x="${x}" y="${topPad - 10}" text-anchor="middle" fill="#ef4444" font-size="13" font-weight="bold">✕</text>`;
+                } else if (fret === 0) {
+                    svg += `<circle cx="${x}" cy="${topPad - 13}" r="5" fill="none" stroke="#22c55e" stroke-width="2"/>`;
+                } else {
+                    const relFret = fret - baseFret + 1;
+                    const y = topPad + (relFret - 0.5) * fretGap;
+                    const fingerNum = data.fingers[sIdx] || '';
+                    svg += `<circle cx="${x}" cy="${y}" r="9" fill="#f59e0b"/>`;
+                    if (fingerNum) {
+                        svg += `<text x="${x}" y="${y + 4}" text-anchor="middle" fill="#000" font-size="11" font-weight="bold">${fingerNum}</text>`;
+                    }
+                }
+            });
+
+            svg += `</svg>`;
+            box.innerHTML = svg;
+        }
+
+        // Renderizar diagrama SVG de Piano (2 octavas = 14 teclas blancas)
+        function renderPianoSVG(soundingChord) {
+            const box = document.getElementById('piano-diagram-box');
+            const notesLabel = document.getElementById('piano-notes-label');
+            const activeNotes = getChordMidiNotes(soundingChord);
+
+            if (activeNotes.length === 0) {
+                box.innerHTML = '<div class="text-secondary py-4">Sin acorde activo</div>';
+                notesLabel.innerText = 'Notas: -';
+                return;
+            }
+
+            const noteNames = activeNotes.map(n => NOTES_SHARP[n % 12]);
+            notesLabel.innerText = `Teclas iluminadas: ${noteNames.join(' - ')}`;
+
+            const whiteW = 28, whiteH = 120;
+            const blackW = 18, blackH = 74;
+            // Mapeo de índices cromáticos (0..23) a teclas blancas y negras
+            const whiteSemis = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23];
+            const blackMap = [
+                { semi: 1, afterWhite: 0 }, { semi: 3, afterWhite: 1 },
+                { semi: 6, afterWhite: 3 }, { semi: 8, afterWhite: 4 }, { semi: 10, afterWhite: 5 },
+                { semi: 13, afterWhite: 7 }, { semi: 15, afterWhite: 8 },
+                { semi: 18, afterWhite: 10 }, { semi: 20, afterWhite: 11 }, { semi: 22, afterWhite: 12 }
+            ];
+
+            const totalW = whiteSemis.length * whiteW;
+            let svg = `<svg width="${totalW}" height="${whiteH + 5}" viewBox="0 0 ${totalW} ${whiteH + 5}">`;
+
+            // Teclas blancas
+            whiteSemis.forEach((semi, idx) => {
+                const x = idx * whiteW;
+                const isLit = activeNotes.includes(semi);
+                const fill = isLit ? '#38bdf8' : '#f8fafc';
+                svg += `<rect x="${x}" y="0" width="${whiteW - 1}" height="${whiteH}" rx="3" fill="${fill}" stroke="#1e293b" stroke-width="1.5"/>`;
+                if (isLit) {
+                    svg += `<text x="${x + whiteW / 2}" y="${whiteH - 10}" text-anchor="middle" fill="#000" font-size="11" font-weight="bold">${NOTES_SHARP[semi % 12]}</text>`;
+                }
+            });
+
+            // Teclas negras
+            blackMap.forEach(bk => {
+                const x = (bk.afterWhite + 1) * whiteW - (blackW / 2);
+                const isLit = activeNotes.includes(bk.semi);
+                const fill = isLit ? '#0284c7' : '#0f172a';
+                svg += `<rect x="${x}" y="0" width="${blackW}" height="${blackH}" rx="2" fill="${fill}" stroke="#000" stroke-width="1.5"/>`;
+                if (isLit) {
+                    svg += `<text x="${x + blackW / 2}" y="${blackH - 8}" text-anchor="middle" fill="#fff" font-size="9" font-weight="bold">${NOTES_SHARP[bk.semi % 12]}</text>`;
+                }
+            });
+
+            svg += `</svg>`;
+            box.innerHTML = svg;
+        }
+
+        // Actualizar todo el panel de diagramas y consejo de Capotraste
+        function updateChordDiagrams(soundingChord) {
+            if (!soundingChord || soundingChord === '-') return;
+            selectedChordSounding = soundingChord;
+
+            const guitarShape = transposeChord(soundingChord, -currentCapo);
+            const soundingSongKey = transposeChord(BASE_KEY, currentSemitones);
+            const guitarSongKey = transposeChord(soundingSongKey, -currentCapo);
+
+            document.getElementById('active-chord-pill').innerText = `Acorde activo: ${soundingChord}`;
+            document.getElementById('piano-chord-title').innerText = soundingChord;
+
+            if (currentCapo > 0) {
+                document.getElementById('guitar-chord-title').innerText = `${guitarShape} (Capo ${currentCapo})`;
+                document.getElementById('capo-advice-text').innerHTML =
+                    `🎸 Tocar en tonos de <span class="text-warning">${guitarSongKey}</span> con <span class="text-info">Capo en traste ${currentCapo}</span> → Suena en <span class="text-white">${soundingSongKey}</span>`;
+            } else {
+                document.getElementById('guitar-chord-title').innerText = soundingChord;
+                document.getElementById('capo-advice-text').innerHTML =
+                    `🎸 Tocar en tonos abiertos de <span class="text-warning">${soundingSongKey}</span> (Sin capo)`;
+            }
+
+            renderGuitarSVG(guitarShape);
+            renderPianoSVG(soundingChord);
+        }
+
+        function inspectBadgeChord(inst) {
+            const badge = document.getElementById(`chord-badge-${inst}`);
+            if (badge && badge.innerText !== '-') {
+                updateChordDiagrams(badge.innerText);
+            }
+        }
+
+        function formatTime(sec) {
+            const m = Math.floor(sec / 60);
+            const s = Math.floor(sec % 60);
+            return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+        }
+
+        async function initAudioEngine() {
+            const rows = document.querySelectorAll('.stem-row');
+            const loadPromises = [];
+
+            rows.forEach(row => {
+                const inst = row.dataset.instrument;
+                const url = row.dataset.url;
+                trackState[inst] = { volume: 1.0, muted: false, solo: false };
+
+                const player = new Tone.GrainPlayer({
+                    url: url,
+                    grainSize: 0.08,
+                    overlap: 0.04,
+                    detune: 0,
+                    playbackRate: 1.0
+                }).toDestination();
+
+                players[inst] = player;
+                loadPromises.push(Tone.loaded());
+            });
+
+            await Promise.all(loadPromises);
+
+            Object.values(players).forEach(p => {
+                if (p.buffer && p.buffer.duration > durationSec) {
+                    durationSec = p.buffer.duration;
+                }
+            });
+
+            document.getElementById('seek-bar').max = durationSec;
+            document.getElementById('seek-bar').disabled = false;
+            document.getElementById('time-total').innerText = formatTime(durationSec);
+
+            const btn = document.getElementById('btn-play-pause');
+            btn.disabled = false;
+            btn.innerHTML = '▶️ Reproducir';
+        }
+
+        function getCurrentPosition() {
+            if (!isPlaying) return currentOffset;
+            const elapsed = (Tone.now() - playStartedAt) * currentTempo;
+            return Math.min(currentOffset + elapsed, durationSec);
+        }
+
+        async function togglePlayPause() {
+            await Tone.start();
+            const btn = document.getElementById('btn-play-pause');
+
+            if (!isPlaying) {
+                const now = Tone.now() + 0.05;
+                Object.values(players).forEach(p => p.start(now, currentOffset));
+                playStartedAt = now;
+                isPlaying = true;
+                btn.innerHTML = '⏸️ Pausar';
+            } else {
+                currentOffset = getCurrentPosition();
+                Object.values(players).forEach(p => p.stop());
+                isPlaying = false;
+                btn.innerHTML = '▶️ Reproducir';
+            }
+        }
+
+        document.getElementById('btn-play-pause').addEventListener('click', togglePlayPause);
+
+        document.getElementById('seek-bar').addEventListener('input', (e) => {
+            const newPos = parseFloat(e.target.value);
+            currentOffset = newPos;
+            document.getElementById('time-current').innerText = formatTime(newPos);
+            updateLiveChords(newPos);
+
+            if (isPlaying) {
+                Object.values(players).forEach(p => p.stop());
+                const now = Tone.now() + 0.05;
+                Object.values(players).forEach(p => p.start(now, currentOffset));
+                playStartedAt = now;
+            }
+        });
+
+        function updatePdfDownloadLink() {
+            const pdfBtn = document.getElementById('btn-download-pdf');
+            pdfBtn.href = `{% url 'stem_studio:download_pdf' project.id %}?semitones=${currentSemitones}&capo=${currentCapo}`;
+        }
+
+        document.getElementById('pitch-slider').addEventListener('input', (e) => {
+            const diff = parseInt(e.target.value) - currentSemitones;
+            currentSemitones = parseInt(e.target.value);
+            document.getElementById('pitch-val').innerText = (currentSemitones > 0 ? '+' : '') + currentSemitones;
+            document.getElementById('current-key').innerText = transposeChord(BASE_KEY, currentSemitones);
+
+            updatePdfDownloadLink();
+
+            Object.values(players).forEach(p => {
+                p.detune = currentSemitones * 100;
+            });
+
+            selectedChordSounding = transposeChord(selectedChordSounding, diff);
+            updateChordDiagrams(selectedChordSounding);
+            renderLyricsSheet();
+            updateLiveChords(getCurrentPosition());
+        });
+
+        document.getElementById('capo-select').addEventListener('change', (e) => {
+            currentCapo = parseInt(e.target.value);
+            updatePdfDownloadLink();
+            updateChordDiagrams(selectedChordSounding);
+            renderLyricsSheet();
+        });
+
+        document.getElementById('tempo-slider').addEventListener('input', (e) => {
+            const pos = getCurrentPosition();
+            currentTempo = parseFloat(e.target.value);
+            document.getElementById('tempo-val').innerText = currentTempo.toFixed(2);
+
+            Object.values(players).forEach(p => {
+                p.playbackRate = currentTempo;
+            });
+
+            if (isPlaying) {
+                currentOffset = pos;
+                playStartedAt = Tone.now();
+            }
+        });
+
+        function applyTrackVolumes() {
+            const anySolo = Object.values(trackState).some(s => s.solo);
+            Object.entries(trackState).forEach(([inst, st]) => {
+                const player = players[inst];
+                if (!player) return;
+                let effectiveVol = st.volume;
+                if (st.muted || (anySolo && !st.solo)) effectiveVol = 0;
+                player.volume.value = effectiveVol <= 0.001 ? -Infinity : Tone.gainToDb(effectiveVol);
+            });
+        }
+
+        function changeVolume(inst, val) {
+            trackState[inst].volume = parseFloat(val);
+            applyTrackVolumes();
+        }
+
+        function toggleMute(inst) {
+            trackState[inst].muted = !trackState[inst].muted;
+            const row = document.querySelector(`.stem-row[data-instrument="${inst}"]`);
+            const btn = row.querySelector('.btn-mute');
+            if (trackState[inst].muted) {
+                btn.classList.replace('btn-outline-danger', 'btn-danger');
+                btn.innerHTML = '🔇 Mute';
+            } else {
+                btn.classList.replace('btn-danger', 'btn-outline-danger');
+                btn.innerHTML = '🔊 Activo';
+            }
+            applyTrackVolumes();
+        }
+
+        function toggleSolo(inst) {
+            trackState[inst].solo = !trackState[inst].solo;
+            const row = document.querySelector(`.stem-row[data-instrument="${inst}"]`);
+            const btn = row.querySelector('.btn-solo');
+            if (trackState[inst].solo) {
+                btn.classList.replace('btn-outline-info', 'btn-info');
+            } else {
+                btn.classList.replace('btn-info', 'btn-outline-info');
+            }
+            applyTrackVolumes();
+        }
+
+        function getChordAt(timeline, t) {
+            if (!timeline || timeline.length === 0) return '-';
+            let found = '-';
+            for (let i = 0; i < timeline.length; i++) {
+                if (timeline[i].t <= t) found = timeline[i].chord;
+                else break;
+            }
+            return found;
+        }
+
+        function updateLiveChords(pos) {
+            Object.keys(players).forEach(inst => {
+                const badge = document.getElementById(`chord-badge-${inst}`);
+                if (!badge) return;
+                const tl = CHORDS_TIMELINE[inst] || CHORDS_TIMELINE['full'] || [];
+                const rawChord = getChordAt(tl, pos);
+                badge.innerText = transposeChord(rawChord, currentSemitones);
+            });
+
+            // Actualizar diagramas visuales con el acorde global en tiempo real
+            const fullRaw = getChordAt(CHORDS_TIMELINE['full'] || [], pos);
+            const fullSounding = transposeChord(fullRaw, currentSemitones);
+            if (fullSounding && fullSounding !== '-') {
+                updateChordDiagrams(fullSounding);
+            }
+        }
+
+        function renderLyricsSheet() {
+            const container = document.getElementById('lyrics-sheet-container');
+            if (!LYRICS_CHORDS || LYRICS_CHORDS.length === 0) {
+                container.innerHTML = '<p class="text-secondary mb-0">No se detectó letra cantada en esta canción.</p>';
+                return;
+            }
+
+            let html = '';
+            LYRICS_CHORDS.forEach(line => {
+                const text = line.text || '';
+                const sortedChords = [...(line.chords || [])].sort((a, b) => (a.pos || 0) - (b.pos || 0));
+
+                let chordHtml = '';
+                let cursor = 0;
+                sortedChords.forEach(ch => {
+                    const soundingName = transposeChord(ch.chord, currentSemitones);
+                    if (!soundingName || soundingName === '-') return;
+                    const displayLabel = currentCapo > 0 ? transposeChord(soundingName, -currentCapo) : soundingName;
+                    const pos = ch.pos || 0;
+                    if (pos > cursor) {
+                        chordHtml += '&nbsp;'.repeat(pos - cursor);
+                    }
+                    chordHtml += `<span class="badge bg-info text-dark me-1" style="cursor:pointer;" onclick="updateChordDiagrams('${soundingName}')" title="Ver postura de ${displayLabel} (Suena ${soundingName})">${displayLabel}</span>`;
+                    cursor = pos + displayLabel.length + 1;
+                });
+
+                html += `
+                    <div class="mb-3">
+                        <div style="min-height: 22px;">${chordHtml}</div>
+                        <div class="text-light">${text}</div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        setInterval(() => {
+            if (!isPlaying) return;
+            const pos = getCurrentPosition();
+            document.getElementById('seek-bar').value = pos;
+            document.getElementById('time-current').innerText = formatTime(pos);
+            updateLiveChords(pos);
+
+            if (pos >= durationSec) {
+                isPlaying = false;
+                currentOffset = 0;
+                document.getElementById('btn-play-pause').innerHTML = '▶️ Reproducir';
+            }
+        }, 120);
+
+        async function exportMix(format) {
+            const btn = document.getElementById(format === 'mp3' ? 'btn-export-mp3' : 'btn-export-wav');
+            const originalText = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '⏳ Renderizando...';
+
+            const anySolo = Object.values(trackState).some(s => s.solo);
+            const finalVolumes = {};
+            Object.entries(trackState).forEach(([inst, st]) => {
+                finalVolumes[inst] = (st.muted || (anySolo && !st.solo)) ? 0.0 : st.volume;
+            });
+
+            try {
+                const res = await fetch("{% url 'stem_studio:export_mix' project.id %}", {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': '{{ csrf_token }}'
+                    },
+                    body: JSON.stringify({
+                        volumes: finalVolumes,
+                        semitones: currentSemitones,
+                        tempo: currentTempo,
+                        format: format
+                    })
+                });
+
+                if (!res.ok) throw new Error('Error al exportar mezcla');
+                const blob = await res.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `{{ project.title|escapejs }}_Mezcla.${format}`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                window.URL.revokeObjectURL(url);
+            } catch (err) {
+                alert('Hubo un error al exportar la mezcla personalizada.');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+            }
+        }
+
+        // Inicializar diagramas con la tonalidad original de la canción
+        updateChordDiagrams(BASE_KEY || 'C');
+        renderLyricsSheet();
+        initAudioEngine();
+    </script>
+{% endif %}
+{% endblock %}

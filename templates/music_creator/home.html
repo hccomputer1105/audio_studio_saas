@@ -1,0 +1,253 @@
+﻿{% extends 'base.html' %}
+{% block content %}
+<div class="row g-4">
+    <!-- ESTUDIO DE COMPOSICIÓN -->
+    <div class="col-lg-7">
+        <div class="card border-warning shadow">
+            <div class="card-header bg-warning text-dark d-flex justify-content-between align-items-center">
+                <span class="fw-bold">🎼 Compositor y Productor Musical con IA</span>
+                <span class="badge bg-dark text-warning">Cuota: {{ usage.used }}/{{ usage.limit }}</span>
+            </div>
+            <div class="card-body">
+                <form method="post" enctype="multipart/form-data">
+                    {% csrf_token %}
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Título de la canción</label>
+                            <input type="text" name="title" class="form-control" placeholder="Ej: Noches de Verano" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Género Musical Inicial</label>
+                            <select name="genre" id="genre-select" class="form-select">
+                                {% for val, label in genre_choices %}
+                                <option value="{{ val }}">{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- DETECTOR DE TONALIDAD CON TU PROPIA VOZ -->
+                    <div class="p-3 rounded bg-black border border-info mb-3">
+                        <div class="row align-items-center g-2">
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold text-info mb-1">🎹 Tonalidad de la Canción</label>
+                                <select name="musical_key" id="key-select" class="form-select bg-dark text-white border-info">
+                                    {% for val, label in key_choices %}
+                                    <option value="{{ val }}" {% if val == 'Am' %}selected{% endif %}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-6 text-md-end">
+                                <small class="text-secondary d-block mb-1">¿No sabes tu tono? Canta o tararea aquí:</small>
+                                <button type="button" id="btn-detect-vocal-key" class="btn btn-sm btn-outline-info fw-bold">
+                                    🎙️ Detectar mi Tono con Micrófono
+                                </button>
+                                <button type="button" id="btn-stop-vocal-key" class="btn btn-sm btn-danger fw-bold d-none">
+                                    ⏹️ Detener (<span id="detected-note-live">--</span>)
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Opcional: Grabar voz para incluirla en la mezcla -->
+                        <div class="mt-2 pt-2 border-top border-secondary d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <small class="text-warning" id="vocal-key-feedback">Puedes elegir tono manual o detectarlo cantando.</small>
+                            <input type="file" name="user_vocal_track" id="vocal-track-input" class="d-none" accept="audio/*">
+                            <span id="vocal-attached-badge" class="badge bg-success d-none">🎤 Toma vocal lista para mezclar</span>
+                        </div>
+                    </div>
+
+                    <!-- ASISTENTE DE LETRA DESDE UNA IDEA O LETRA PROPIA -->
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">💡 Idea o temática (Opcional si ya tienes tu letra)</label>
+                        <div class="input-group">
+                            <input type="text" name="idea_prompt" id="idea-input" class="form-control" placeholder="Ej: Un reencuentro inesperado después de muchos años...">
+                            <button type="button" id="btn-ai-lyrics" class="btn btn-outline-warning fw-bold">
+                                ✨ Crear Letra desde Idea
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">📝 Letra y Estructura (Edítala libremente)</label>
+                        <textarea name="lyrics" id="lyrics-textarea" rows="8" class="form-control bg-dark text-light font-monospace" placeholder="Escribe tu letra aquí o pulsa 'Crear Letra desde Idea' para que la IA la componga por ti..."></textarea>
+                    </div>
+
+                    <!-- SELECCIÓN DE INSTRUMENTOS -->
+                    <div class="mb-4">
+                        <label class="form-label fw-bold d-block">🎸 Instrumentos a incluir en el arreglo:</label>
+                        <div class="d-flex flex-wrap gap-3">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="include_drums" id="chk-drums" checked>
+                                <label class="form-check-label" for="chk-drums">🥁 Batería / Percusión</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="include_bass" id="chk-bass" checked>
+                                <label class="form-check-label" for="chk-bass">🎸 Bajo</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="include_chords" id="chk-chords" checked>
+                                <label class="form-check-label" for="chk-chords">🎹 Piano / Armonía</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="include_melody" id="chk-melody" checked>
+                                <label class="form-check-label" for="chk-melody">🎻 Melodía Guía</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-warning w-100 fw-bold py-2 fs-5" {% if not usage.can_create %}disabled{% endif %}>
+                        {% if usage.can_create %}🚀 Componer y Producir Canción{% else %}Límite Mensual Alcanzado{% endif %}
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- MIS CANCIONES COMPUESTAS -->
+    <div class="col-lg-5">
+        <div class="card border-secondary">
+            <div class="card-header fw-bold">🎶 Tus Canciones Creadas</div>
+            <div class="list-group list-group-flush">
+                {% for s in songs %}
+                <div class="list-group-item bg-dark text-light d-flex justify-content-between align-items-center gap-2">
+                    <div>
+                        <a href="{% url 'music_creator:detail' s.id %}" class="text-decoration-none text-white fw-bold">
+                            {{ s.title }}
+                        </a>
+                        <div class="small text-secondary">
+                            {{ s.get_genre_display }} • <span class="text-info">Tono: {{ s.musical_key }}</span>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        {% if s.status == 'COMPLETED' %}
+                            <a href="{% url 'music_creator:detail' s.id %}" class="btn btn-sm btn-success fw-bold">🎛️ Abrir</a>
+                        {% else %}
+                            <a href="{% url 'music_creator:detail' s.id %}" class="badge bg-warning text-dark text-decoration-none p-2">{{ s.progress }}%</a>
+                        {% endif %}
+                        <form method="post" action="{% url 'music_creator:delete_song' s.id %}" onsubmit="return confirm('¿Eliminar esta canción?');">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-sm btn-outline-danger">🗑️</button>
+                        </form>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="p-4 text-center text-secondary">Aún no has compuesto canciones.</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const NOTES_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    const SUPPORTED_KEYS = ['C', 'Cm', 'D', 'Dm', 'E', 'Em', 'F', 'Fm', 'G', 'Gm', 'A', 'Am', 'B', 'Bm'];
+
+    // 1. Generar letra con IA a partir de la idea
+    document.getElementById('btn-ai-lyrics').addEventListener('click', async () => {
+        const idea = document.getElementById('idea-input').value;
+        const genre = document.getElementById('genre-select').value;
+        const key = document.getElementById('key-select').value;
+        const btn = document.getElementById('btn-ai-lyrics');
+
+        btn.disabled = true;
+        btn.innerText = '⏳ Escribiendo...';
+
+        try {
+            const res = await fetch("{% url 'music_creator:generate_lyrics_api' %}", {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': '{{ csrf_token }}'
+                },
+                body: JSON.stringify({ idea: idea, genre: genre, musical_key: key })
+            });
+            const data = await res.json();
+            if (data.lyrics) {
+                document.getElementById('lyrics-textarea').value = data.lyrics;
+            }
+        } finally {
+            btn.disabled = false;
+            btn.innerText = '✨ Crear Letra desde Idea';
+        }
+    });
+
+    // 2. Detectar el tono del usuario cantando en vivo y ajustar automáticamente el selector de tonalidad
+    let micStream = null, audioCtx = null, analyser = null, pitchTimer = null, mediaRec = null, chunks = [];
+    const noteCounts = {};
+
+    function autoCorrelate(buf, sr) {
+        let SIZE = buf.length, rms = 0;
+        for (let i = 0; i < SIZE; i++) rms += buf[i] * buf[i];
+        rms = Math.sqrt(rms / SIZE);
+        if (rms < 0.015) return -1;
+        let r1 = 0, r2 = SIZE - 1, thres = 0.2;
+        for (let i = 0; i < SIZE / 2; i++) if (Math.abs(buf[i]) < thres) { r1 = i; break; }
+        for (let i = 1; i < SIZE / 2; i++) if (Math.abs(buf[SIZE - i]) < thres) { r2 = SIZE - i; break; }
+        buf = buf.slice(r1, r2); SIZE = buf.length;
+        const c = new Array(SIZE).fill(0);
+        for (let i = 0; i < SIZE; i++) for (let j = 0; j < SIZE - i; j++) c[i] += buf[j] * buf[j + i];
+        let d = 0; while (c[d] > c[d + 1]) d++;
+        let maxval = -1, maxpos = -1;
+        for (let i = d; i < SIZE; i++) if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
+        return sr / maxpos;
+    }
+
+    document.getElementById('btn-detect-vocal-key').addEventListener('click', async () => {
+        try {
+            micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const src = audioCtx.createMediaStreamSource(micStream);
+            analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 2048;
+            src.connect(analyser);
+
+            chunks = [];
+            mediaRec = new MediaRecorder(micStream);
+            mediaRec.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+            mediaRec.onstop = () => {
+                const blob = new Blob(chunks, { type: 'audio/webm' });
+                const fileObj = new File([blob], 'voz_idea.webm', { type: 'audio/webm' });
+                const dt = new DataTransfer();
+                dt.items.add(fileObj);
+                document.getElementById('vocal-track-input').files = dt.files;
+                document.getElementById('vocal-attached-badge').classList.remove('d-none');
+            };
+            mediaRec.start();
+
+            Object.keys(noteCounts).forEach(k => delete noteCounts[k]);
+            document.getElementById('btn-detect-vocal-key').classList.add('d-none');
+            document.getElementById('btn-stop-vocal-key').classList.remove('d-none');
+
+            const buf = new Float32Array(analyser.fftSize);
+            pitchTimer = setInterval(() => {
+                analyser.getFloatTimeDomainData(buf);
+                const freq = autoCorrelate(buf, audioCtx.sampleRate);
+                if (freq > 70 && freq < 1100) {
+                    const midi = Math.round(69 + 12 * Math.log2(freq / 440));
+                    const noteName = NOTES_SHARP[((midi % 12) + 12) % 12];
+                    document.getElementById('detected-note-live').innerText = noteName;
+                    noteCounts[noteName] = (noteCounts[noteName] || 0) + 1;
+
+                    const topNote = Object.entries(noteCounts).sort((a, b) => b[1] - a[1])[0][0];
+                    const cleanNatural = topNote.replace('#', '');
+                    if (SUPPORTED_KEYS.includes(cleanNatural)) {
+                        document.getElementById('key-select').value = cleanNatural;
+                        document.getElementById('vocal-key-feedback').innerText = `✅ Tono vocal detectado: ${cleanNatural} (Ajustado automáticamente)`;
+                    }
+                }
+            }, 100);
+        } catch (e) {
+            alert("Permite el acceso al micrófono para detectar tu tono vocal.");
+        }
+    });
+
+    document.getElementById('btn-stop-vocal-key').addEventListener('click', () => {
+        if (mediaRec && mediaRec.state !== 'inactive') mediaRec.stop();
+        if (micStream) micStream.getTracks().forEach(t => t.stop());
+        clearInterval(pitchTimer);
+        document.getElementById('btn-stop-vocal-key').classList.add('d-none');
+        document.getElementById('btn-detect-vocal-key').classList.remove('d-none');
+    });
+</script>
+{% endblock %}

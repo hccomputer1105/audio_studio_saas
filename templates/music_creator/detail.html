@@ -1,0 +1,205 @@
+﻿{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <div>
+        <a href="{% url 'music_creator:home' %}" class="text-decoration-none text-secondary">← Volver al Compositor</a>
+        <h2 class="mt-1 mb-0">🎶 {{ song.title }}</h2>
+    </div>
+    {% if song.status == 'COMPLETED' %}
+    <div class="d-flex gap-2">
+        <span class="badge bg-dark border border-warning text-warning fs-6 px-3 py-2">
+            🎸 {{ song.get_genre_display }}
+        </span>
+        <span class="badge bg-dark border border-info text-info fs-6 px-3 py-2">
+            🎹 Tono: <strong id="base-key-lbl">{{ song.musical_key }}</strong> → <strong id="live-key-lbl" class="text-warning">{{ song.musical_key }}</strong>
+        </span>
+    </div>
+    {% endif %}
+</div>
+
+{% if song.status == 'PENDING' or song.status == 'PROCESSING' %}
+    <div class="card border-warning p-5 shadow text-center">
+        <h4 id="c-stage" class="text-warning fw-bold">{{ song.progress_stage }}</h4>
+        <div class="progress mx-auto mt-3" style="height: 24px; max-width: 600px;">
+            <div id="c-bar" class="progress-bar progress-bar-striped progress-bar-animated bg-warning text-dark fw-bold" style="width: {{ song.progress }}%;">
+                {{ song.progress }}%
+            </div>
+        </div>
+    </div>
+    <script>
+        setInterval(() => {
+            fetch("{% url 'music_creator:status_api' song.id %}")
+                .then(r => r.json())
+                .then(d => {
+                    if (d.status === 'COMPLETED' || d.status === 'FAILED') window.location.reload();
+                    else {
+                        document.getElementById('c-bar').style.width = d.progress + '%';
+                        document.getElementById('c-bar').innerText = d.progress + '%';
+                        document.getElementById('c-stage').innerText = d.progress_stage;
+                    }
+                });
+        }, 2500);
+    </script>
+
+{% elif song.status == 'FAILED' %}
+    <div class="alert alert-danger">{{ song.error_message }}</div>
+
+{% else %}
+    <div class="row g-4">
+        <!-- REPRODUCTOR CON CAMBIO DE TONO (-6 A +6 SEMITONOS) Y STEMS -->
+        <div class="col-lg-7">
+            <div class="card border-info bg-dark mb-4 shadow">
+                <div class="card-header bg-black fw-bold text-info">
+                    🎛️ Reproductor y Transposición de Tono en Vivo
+                </div>
+                <div class="card-body">
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        <button id="btn-play-song" class="btn btn-info fw-bold px-4 py-2" disabled>⏳ Cargando...</button>
+                        <div class="flex-grow-1">
+                            <label class="small text-warning fw-bold mb-1">
+                                🎹 Subir o Bajar Tono: <span id="semitone-val" class="text-white">0</span> semitonos
+                            </label>
+                            <input type="range" id="semitone-slider" class="form-range" min="-6" max="6" step="1" value="0">
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top border-secondary">
+                        <div class="small text-secondary">
+                            Acordes: <strong class="text-info">{{ song.chord_progression|join:" - " }}</strong>
+                        </div>
+                        <a id="btn-dl-transposed" href="{% url 'music_creator:export_transposed' song.id %}?semitones=0" class="btn btn-success btn-sm fw-bold">
+                            ⬇️ Descargar Canción MP3 (con Tono Ajustado)
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TRANSFORMAR LA CANCIÓN A OTRO GÉNERO MUSICAL -->
+            <div class="card border-warning shadow">
+                <div class="card-header bg-warning text-dark fw-bold">
+                    🔄 Variar esta Canción en Diferentes Géneros Musicales
+                </div>
+                <div class="card-body">
+                    <form method="post">
+                        {% csrf_token %}
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold">Cambiar Género / Estilo</label>
+                                <select name="new_genre" class="form-select">
+                                    {% for val, label in genre_choices %}
+                                    <option value="{{ val }}" {% if song.genre == val %}selected{% endif %}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold">Nueva Tonalidad Base</label>
+                                <select name="new_key" class="form-select">
+                                    {% for val, label in key_choices %}
+                                    <option value="{{ val }}" {% if song.musical_key == val %}selected{% endif %}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Letra (puedes ajustarla antes de regenerar)</label>
+                            <textarea name="lyrics" rows="7" class="form-control bg-dark text-light font-monospace">{{ song.lyrics }}</textarea>
+                        </div>
+
+                        <button type="submit" class="btn btn-warning w-100 fw-bold">
+                            ✨ Regenerar Canción en Nuevo Género
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- PISTAS SEPARADAS GENERADAS -->
+        <div class="col-lg-5">
+            <div class="card border-secondary mb-3">
+                <div class="card-header bg-black fw-bold">🎚️ Pistas Instrumentales Generadas</div>
+                <div class="list-group list-group-flush">
+                    {% if song.drums_stem %}
+                    <div class="list-group-item bg-dark text-light">
+                        <div class="d-flex justify-content-between mb-1"><span>🥁 Batería / Percusión</span><a href="{{ song.drums_stem.url }}" download class="btn btn-sm btn-outline-light">⬇️</a></div>
+                        <audio controls class="w-100" src="{{ song.drums_stem.url }}"></audio>
+                    </div>
+                    {% endif %}
+                    {% if song.bass_stem %}
+                    <div class="list-group-item bg-dark text-light">
+                        <div class="d-flex justify-content-between mb-1"><span>🎸 Bajo</span><a href="{{ song.bass_stem.url }}" download class="btn btn-sm btn-outline-light">⬇️</a></div>
+                        <audio controls class="w-100" src="{{ song.bass_stem.url }}"></audio>
+                    </div>
+                    {% endif %}
+                    {% if song.chords_stem %}
+                    <div class="list-group-item bg-dark text-light">
+                        <div class="d-flex justify-content-between mb-1"><span>🎹 Acordes / Piano</span><a href="{{ song.chords_stem.url }}" download class="btn btn-sm btn-outline-light">⬇️</a></div>
+                        <audio controls class="w-100" src="{{ song.chords_stem.url }}"></audio>
+                    </div>
+                    {% endif %}
+                    {% if song.melody_stem %}
+                    <div class="list-group-item bg-dark text-light">
+                        <div class="d-flex justify-content-between mb-1"><span>🎻 Melodía Guía</span><a href="{{ song.melody_stem.url }}" download class="btn btn-sm btn-outline-light">⬇️</a></div>
+                        <audio controls class="w-100" src="{{ song.melody_stem.url }}"></audio>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <script>
+        const NOTES_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+        const BASE_KEY = "{{ song.musical_key }}";
+        let player = null;
+        let playing = false;
+
+        function transposeKeyName(k, st) {
+            if (!k || st === 0) return k;
+            const isMin = k.endsWith('m');
+            const root = isMin ? k.slice(0, -1) : k;
+            const idx = NOTES_SHARP.indexOf(root);
+            if (idx === -1) return k;
+            return NOTES_SHARP[((idx + st) % 12 + 12) % 12] + (isMin ? 'm' : '');
+        }
+
+        async function setupPlayer() {
+            player = new Tone.GrainPlayer({
+                url: "{{ song.full_mix_audio.url }}",
+                grainSize: 0.08,
+                overlap: 0.04,
+                detune: 0
+            }).toDestination();
+            await Tone.loaded();
+            const btn = document.getElementById('btn-play-song');
+            btn.disabled = false;
+            btn.innerText = '▶️ Escuchar Mezcla';
+        }
+
+        document.getElementById('btn-play-song').addEventListener('click', async () => {
+            await Tone.start();
+            const btn = document.getElementById('btn-play-song');
+            if (!playing) {
+                player.start();
+                playing = true;
+                btn.innerText = '⏹️ Detener';
+            } else {
+                player.stop();
+                playing = false;
+                btn.innerText = '▶️ Escuchar Mezcla';
+            }
+        });
+
+        document.getElementById('semitone-slider').addEventListener('input', (e) => {
+            const st = parseInt(e.target.value);
+            document.getElementById('semitone-val').innerText = (st > 0 ? '+' : '') + st;
+            document.getElementById('live-key-lbl').innerText = transposeKeyName(BASE_KEY, st);
+            document.getElementById('btn-dl-transposed').href = `{% url 'music_creator:export_transposed' song.id %}?semitones=${st}`;
+            if (player) player.detune = st * 100;
+        });
+
+        setupPlayer();
+    </script>
+{% endif %}
+{% endblock %}
