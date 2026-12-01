@@ -48,9 +48,7 @@
                         bar.style.width = pct + '%';
                         bar.innerText = pct + '%';
                         document.getElementById('progress-pct').innerText = pct + '%';
-                        if (data.progress_stage) {
-                            document.getElementById('stage-text').innerText = data.progress_stage;
-                        }
+                        if (data.progress_stage) document.getElementById('stage-text').innerText = data.progress_stage;
                     }
                 });
         }, 2500);
@@ -95,9 +93,6 @@
                 </div>
 
                 <div class="col-lg-4 d-flex flex-wrap justify-content-lg-end gap-2">
-                    <a id="btn-download-pdf" href="{% url 'stem_studio:download_pdf' project.id %}?semitones=0&capo=0" class="btn btn-outline-warning btn-sm fw-bold">
-                        📄 Cifrado PDF
-                    </a>
                     <a href="{% url 'stem_studio:download_zip' project.id %}" class="btn btn-outline-info btn-sm fw-bold">
                         📦 Stems (.ZIP)
                     </a>
@@ -112,81 +107,64 @@
         </div>
     </div>
 
-    <!-- PANEL INTERACTIVO DE DIAGRAMAS DE ACORDES (GUITARRA + PIANO) Y CAPOTRASTE VIRTUAL -->
+    <!-- CANCIONERO / PARTITURA CON PENTAGRAMA Y NOTAS (DO-RE-MI) POR INSTRUMENTO -->
     <div class="card border-warning mb-4 shadow">
         <div class="card-header bg-black d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div>
-                <span class="fw-bold text-warning">🎸🎹 Diagramas Interactivos de Acordes en Vivo</span>
-                <small class="text-secondary d-block d-md-inline ms-md-2">(Haz clic en cualquier acorde del cifrado o reproduce la pista)</small>
+                <span class="fw-bold text-warning">🎼 Cancionero con Pentagrama, Acordes y Notas (Solfeo)</span>
+                <small class="text-secondary d-block d-md-inline ms-md-2">Selecciona el instrumento para ver y descargar su partitura</small>
             </div>
-
-            <!-- SELECTOR DE CAPOTRASTE VIRTUAL -->
-            <div class="d-flex align-items-center gap-2">
-                <label for="capo-select" class="small fw-bold text-info mb-0">📎 Capotraste Virtual:</label>
-                <select id="capo-select" class="form-select form-select-sm bg-dark text-white border-info" style="width: auto;">
-                    <option value="0" selected>Sin Capo (Traste 0)</option>
-                    <option value="1">Capo Traste 1</option>
-                    <option value="2">Capo Traste 2</option>
-                    <option value="3">Capo Traste 3</option>
-                    <option value="4">Capo Traste 4</option>
-                    <option value="5">Capo Traste 5</option>
-                    <option value="6">Capo Traste 6</option>
-                    <option value="7">Capo Traste 7</option>
-                    <option value="8">Capo Traste 8</option>
-                    <option value="9">Capo Traste 9</option>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <select id="sheet-instrument-select" class="form-select form-select-sm bg-dark text-white border-warning" style="width: auto;">
+                    <option value="piano" selected>🎹 Piano / Teclados</option>
+                    <option value="trumpet">🎺 Trompeta</option>
+                    <option value="trombone">📯 Trombón</option>
+                    <option value="guitar">⚡ Guitarra</option>
+                    <option value="bass">🎸 Bajo</option>
+                    <option value="vocals">🎤 Voz Principal</option>
                 </select>
+                <a id="btn-download-sheet-pdf"
+                   href="{% url 'stem_studio:download_pdf' project.id %}?instrument=piano&semitones=0"
+                   class="btn btn-warning btn-sm fw-bold">
+                    📄 Descargar Partitura PDF
+                </a>
             </div>
         </div>
-
-        <div class="card-body bg-dark">
-            <!-- Aviso inteligente de Capotraste -->
-            <div id="capo-banner" class="alert alert-info py-2 px-3 mb-3 d-flex flex-wrap justify-content-between align-items-center">
-                <span id="capo-advice-text" class="fw-bold">
-                    Tono de la canción: {{ project.musical_key|default:"C" }} (Posición abierta sin capo)
-                </span>
-                <span class="badge bg-dark text-warning border border-warning" id="active-chord-pill">
-                    Acorde activo: {{ project.musical_key|default:"C" }}
-                </span>
-            </div>
-
-            <div class="row g-4 align-items-center text-center">
-                <!-- DIAGRAMA MÁSTIL DE GUITARRA -->
-                <div class="col-md-5">
-                    <div class="p-3 rounded bg-black border border-secondary h-100">
-                        <div class="small text-secondary mb-1">GUITARRA (Postura de dedos)</div>
-                        <h4 class="text-warning fw-bold mb-2" id="guitar-chord-title">-</h4>
-                        <div id="guitar-diagram-box" class="d-flex justify-content-center"></div>
-                    </div>
+        <div class="card-body bg-white text-dark rounded-bottom">
+            <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
+                <div class="small border border-secondary px-2 py-1 rounded" style="border-style: dashed !important;">
+                    <strong>Instrumento:</strong> <span id="sheet-inst-title">Piano / Teclados</span> &nbsp;|&nbsp;
+                    <strong>Tono:</strong> <span id="sheet-key-lbl">{{ project.musical_key|default:"C" }}</span> &nbsp;|&nbsp;
+                    <strong>Tiempo:</strong> {{ project.bpm|default:120 }} BPM
                 </div>
-
-                <!-- DIAGRAMA TECLADO DE PIANO -->
-                <div class="col-md-7">
-                    <div class="p-3 rounded bg-black border border-secondary h-100">
-                        <div class="small text-secondary mb-1">PIANO / TECLADO (Tono real sonando)</div>
-                        <h4 class="text-info fw-bold mb-2" id="piano-chord-title">-</h4>
-                        <div id="piano-diagram-box" class="d-flex justify-content-center overflow-auto"></div>
-                        <div class="small text-secondary mt-2" id="piano-notes-label">Notas: -</div>
-                    </div>
+                <div class="text-center">
+                    <h4 class="fw-bold mb-0 text-uppercase">{{ project.title }}</h4>
+                </div>
+                <div class="small fw-bold">
+                    ♩ = {{ project.bpm|default:120 }} <span class="text-muted ms-1">4/4</span>
                 </div>
             </div>
+
+            <!-- Pentagrama Vectorial Interactivo -->
+            <div id="staff-render-container" class="overflow-auto" style="max-height: 360px;"></div>
         </div>
     </div>
 
-    <!-- MEZCLADOR MULTIPISTA CON DETECCIÓN DE ACORDES EN VIVO -->
+    <!-- MEZCLADOR MULTIPISTA (PIANO, TROMPETA, TROMBÓN, GUITARRA, BAJO, BATERÍA) -->
     <div class="card border-secondary mb-4">
         <div class="card-header d-flex justify-content-between align-items-center bg-black">
             <span class="fw-bold">🎚️ Mezclador Multipista en Tiempo Real</span>
-            <small class="text-secondary">Acorde en vivo a la derecha de cada pista</small>
+            <small class="text-secondary">Acorde en vivo y partitura individual por instrumento</small>
         </div>
         <div class="card-body">
             {% for stem in project.stems.all %}
             <div class="row align-items-center py-3 border-bottom border-secondary stem-row" data-instrument="{{ stem.instrument }}" data-url="{{ stem.audio_file.url }}">
                 <div class="col-md-3 fw-bold fs-5">
-                    {% if stem.instrument == 'vocals' %}🎤{% elif stem.instrument == 'drums' %}🥁{% elif stem.instrument == 'bass' %}🎸{% elif stem.instrument == 'guitar' %}⚡{% elif stem.instrument == 'piano' %}🎹{% else %}🎻{% endif %}
+                    {% if stem.instrument == 'vocals' %}🎤{% elif stem.instrument == 'piano' %}🎹{% elif stem.instrument == 'trumpet' %}🎺{% elif stem.instrument == 'trombone' %}📯{% elif stem.instrument == 'guitar' %}⚡{% elif stem.instrument == 'bass' %}🎸{% elif stem.instrument == 'drums' %}🥁{% else %}🎻{% endif %}
                     {{ stem.get_instrument_display }}
                 </div>
 
-                <div class="col-md-6 d-flex align-items-center gap-2 my-2 my-md-0">
+                <div class="col-md-5 d-flex align-items-center gap-2 my-2 my-md-0">
                     <button type="button" class="btn btn-sm btn-outline-danger btn-mute fw-bold" style="min-width: 82px;" onclick="toggleMute('{{ stem.instrument }}')">
                         🔊 Activo
                     </button>
@@ -197,12 +175,14 @@
                     <input type="range" class="form-range vol-slider" min="0" max="1" step="0.01" value="1" oninput="changeVolume('{{ stem.instrument }}', this.value)">
                 </div>
 
-                <div class="col-md-3 d-flex justify-content-md-end align-items-center gap-2">
+                <div class="col-md-4 d-flex justify-content-md-end align-items-center gap-2">
                     {% if stem.instrument != 'drums' %}
-                    <div class="px-3 py-1 rounded bg-black border border-info text-center" style="min-width: 85px; cursor: pointer;"
-                         onclick="inspectBadgeChord('{{ stem.instrument }}')" title="Haz clic para ver este acorde en guitarra y piano">
-                        <small class="d-block text-secondary" style="font-size: 0.65rem; line-height: 1;">TONO</small>
-                        <span id="chord-badge-{{ stem.instrument }}" class="fw-bold text-info fs-5">-</span>
+                    <button type="button" class="btn btn-sm btn-outline-warning fw-bold" onclick="selectInstrumentSheet('{{ stem.instrument }}')" title="Ver partitura con notas do-re-mi de este instrumento">
+                        🎼 Partitura
+                    </button>
+                    <div class="px-2 py-1 rounded bg-black border border-info text-center" style="min-width: 72px;">
+                        <small class="d-block text-secondary" style="font-size: 0.6rem; line-height: 1;">ACORDE</small>
+                        <span id="chord-badge-{{ stem.instrument }}" class="fw-bold text-info fs-6">-</span>
                     </div>
                     {% else %}
                     <div class="px-3 py-1 rounded bg-black border border-secondary text-center" style="min-width: 85px;">
@@ -211,7 +191,7 @@
                     </div>
                     {% endif %}
 
-                    <a href="{{ stem.audio_file.url }}" download="{{ project.title }}_{{ stem.instrument }}.mp3" class="btn btn-sm btn-outline-light" title="Descargar pista individual">
+                    <a href="{{ stem.audio_file.url }}" download="{{ project.title }}_{{ stem.instrument }}.mp3" class="btn btn-sm btn-outline-light" title="Descargar audio">
                         ⬇️
                     </a>
                 </div>
@@ -220,48 +200,21 @@
         </div>
     </div>
 
-    <!-- CIFRADO INTERACTIVO CLICABLE -->
-    <div class="card border-secondary">
-        <div class="card-header bg-black d-flex justify-content-between align-items-center">
-            <span class="fw-bold">🎼 Letra y Cifrado Interactivo (Haz clic en cualquier acorde para ver sus dedos)</span>
-        </div>
-        <div class="card-body bg-dark" id="lyrics-sheet-container" style="max-height: 420px; overflow-y: auto; font-family: 'Courier New', monospace;">
-        </div>
-    </div>
-
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
     <script>
         const CHORDS_TIMELINE = {{ chords_timeline_json|safe }};
-        const LYRICS_CHORDS = {{ lyrics_chords_json|safe }};
+        const NOTES_TIMELINE = {{ notes_timeline_json|safe }};
         const BASE_KEY = "{{ project.musical_key|default:'C' }}";
         const NOTES_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-
-        // Base de datos de posturas de Guitarra (cuerdas 6 a 1: E A D G B e; -1 = X muteada, 0 = al aire)
-        const GUITAR_CHORDS = {
-            'C':   { frets: [-1, 3, 2, 0, 1, 0], fingers: [0, 3, 2, 0, 1, 0], baseFret: 1 },
-            'Cm':  { frets: [-1, 3, 5, 5, 4, 3], fingers: [0, 1, 3, 4, 2, 1], baseFret: 3, barre: 3 },
-            'C#':  { frets: [-1, 4, 6, 6, 6, 4], fingers: [0, 1, 2, 3, 4, 1], baseFret: 4, barre: 4 },
-            'C#m': { frets: [-1, 4, 6, 6, 5, 4], fingers: [0, 1, 3, 4, 2, 1], baseFret: 4, barre: 4 },
-            'D':   { frets: [-1, -1, 0, 2, 3, 2], fingers: [0, 0, 0, 1, 3, 2], baseFret: 1 },
-            'Dm':  { frets: [-1, -1, 0, 2, 3, 1], fingers: [0, 0, 0, 2, 3, 1], baseFret: 1 },
-            'D#':  { frets: [-1, 6, 8, 8, 8, 6], fingers: [0, 1, 2, 3, 4, 1], baseFret: 6, barre: 6 },
-            'D#m': { frets: [-1, 6, 8, 8, 7, 6], fingers: [0, 1, 3, 4, 2, 1], baseFret: 6, barre: 6 },
-            'E':   { frets: [0, 2, 2, 1, 0, 0], fingers: [0, 2, 3, 1, 0, 0], baseFret: 1 },
-            'Em':  { frets: [0, 2, 2, 0, 0, 0], fingers: [0, 2, 3, 0, 0, 0], baseFret: 1 },
-            'F':   { frets: [1, 3, 3, 2, 1, 1], fingers: [1, 3, 4, 2, 1, 1], baseFret: 1, barre: 1 },
-            'Fm':  { frets: [1, 3, 3, 1, 1, 1], fingers: [1, 3, 4, 1, 1, 1], baseFret: 1, barre: 1 },
-            'F#':  { frets: [2, 4, 4, 3, 2, 2], fingers: [1, 3, 4, 2, 1, 1], baseFret: 2, barre: 2 },
-            'F#m': { frets: [2, 4, 4, 2, 2, 2], fingers: [1, 3, 4, 1, 1, 1], baseFret: 2, barre: 2 },
-            'G':   { frets: [3, 2, 0, 0, 0, 3], fingers: [2, 1, 0, 0, 0, 3], baseFret: 1 },
-            'Gm':  { frets: [3, 5, 5, 3, 3, 3], fingers: [1, 3, 4, 1, 1, 1], baseFret: 3, barre: 3 },
-            'G#':  { frets: [4, 6, 6, 5, 4, 4], fingers: [1, 3, 4, 2, 1, 1], baseFret: 4, barre: 4 },
-            'G#m': { frets: [4, 6, 6, 4, 4, 4], fingers: [1, 3, 4, 1, 1, 1], baseFret: 4, barre: 4 },
-            'A':   { frets: [-1, 0, 2, 2, 2, 0], fingers: [0, 0, 1, 2, 3, 0], baseFret: 1 },
-            'Am':  { frets: [-1, 0, 2, 2, 1, 0], fingers: [0, 0, 2, 3, 1, 0], baseFret: 1 },
-            'A#':  { frets: [-1, 1, 3, 3, 3, 1], fingers: [0, 1, 2, 3, 4, 1], baseFret: 1, barre: 1 },
-            'A#m': { frets: [-1, 1, 3, 3, 2, 1], fingers: [0, 1, 3, 4, 2, 1], baseFret: 1, barre: 1 },
-            'B':   { frets: [-1, 2, 4, 4, 4, 2], fingers: [0, 1, 2, 3, 4, 1], baseFret: 2, barre: 2 },
-            'Bm':  { frets: [-1, 2, 4, 4, 3, 2], fingers: [0, 1, 3, 4, 2, 1], baseFret: 2, barre: 2 }
+        const SOLFEGE_NAMES = ['do', 'do#', 're', 're#', 'mi', 'fa', 'fa#', 'sol', 'sol#', 'la', 'la#', 'si'];
+        const INST_NAMES_MAP = {
+            'piano': 'Piano / Teclados',
+            'trumpet': 'Trompeta',
+            'trombone': 'Trombón',
+            'guitar': 'Guitarra',
+            'bass': 'Bajo Eléctrico',
+            'vocals': 'Voz Principal',
+            'other': 'Otros Instrumentos'
         };
 
         const players = {};
@@ -271,9 +224,8 @@
         let currentOffset = 0;
         let playStartedAt = 0;
         let currentSemitones = 0;
-        let currentCapo = 0;
         let currentTempo = 1.0;
-        let selectedChordSounding = BASE_KEY || 'C';
+        let activeSheetInst = 'piano';
 
         function transposeChord(chord, semitones) {
             if (!chord || chord === '-' || chord === 'N.C.' || semitones === 0) return chord;
@@ -285,174 +237,132 @@
             return NOTES_SHARP[newIdx] + (isMinor ? 'm' : '');
         }
 
-        function getChordMidiNotes(chordName) {
-            if (!chordName || chordName === '-') return [];
-            const isMinor = chordName.endsWith('m');
-            const root = isMinor ? chordName.slice(0, -1) : chordName;
-            const rootIdx = NOTES_SHARP.indexOf(root);
-            if (rootIdx === -1) return [];
-            const third = isMinor ? 3 : 4;
-            const fifth = 7;
-            // Posicionar en octava central (0..23 sobre 2 octavas)
-            return [rootIdx, rootIdx + third, rootIdx + fifth];
+        function midiToStaffStep(midiVal, bassClef) {
+            const diatonicMap = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
+            const octave = Math.floor(midiVal / 12) - 1;
+            const stepInOct = diatonicMap[((midiVal % 12) + 12) % 12];
+            const absDiatonic = octave * 7 + stepInOct;
+            const refDiatonic = bassClef ? (2 * 7 + 4) : (4 * 7 + 2);
+            return Math.max(-4, Math.min(12, absDiatonic - refDiatonic));
         }
 
-        // Renderizar diagrama SVG de Guitarra
-        function renderGuitarSVG(shapeChord) {
-            const box = document.getElementById('guitar-diagram-box');
-            const data = GUITAR_CHORDS[shapeChord];
-            if (!data) {
-                box.innerHTML = '<div class="text-secondary py-4">Sin acorde activo</div>';
+        // Renderizar Pentagrama Vectorial con Acordes arriba y Notas en Solfeo ('do re mi') debajo
+        function renderInteractiveStaff() {
+            const container = document.getElementById('staff-render-container');
+            const notes = NOTES_TIMELINE[activeSheetInst] || NOTES_TIMELINE['piano'] || [];
+            const bassClef = (activeSheetInst === 'trombone' || activeSheetInst === 'bass');
+
+            document.getElementById('sheet-inst-title').innerText = INST_NAMES_MAP[activeSheetInst] || activeSheetInst;
+            document.getElementById('sheet-key-lbl').innerText = transposeChord(BASE_KEY, currentSemitones);
+            document.getElementById('btn-download-sheet-pdf').href =
+                `{% url 'stem_studio:download_pdf' project.id %}?instrument=${activeSheetInst}&semitones=${currentSemitones}`;
+
+            if (!notes || notes.length === 0) {
+                container.innerHTML = '<div class="text-center text-muted py-4">No se detectaron notas melódicas suficientes en esta pista.</div>';
                 return;
             }
 
-            const width = 180, height = 210;
-            const leftPad = 32, topPad = 32;
-            const strGap = 24, fretGap = 32;
-            const baseFret = data.baseFret || 1;
+            const notesPerRow = 16;
+            const rowHeight = 115;
+            const numRows = Math.ceil(notes.length / notesPerRow);
+            const svgW = 860;
+            const svgH = numRows * rowHeight + 10;
+            const lineGap = 8;
+            const stepH = lineGap / 2;
 
-            let svg = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`;
+            let svg = `<svg width="100%" viewBox="0 0 ${svgW} ${svgH}" style="min-width: 720px; background: #ffffff;">`;
 
-            // Cejilla superior (nut) o número de traste inicial
-            if (baseFret === 1) {
-                svg += `<line x1="${leftPad}" y1="${topPad}" x2="${leftPad + strGap * 5}" y2="${topPad}" stroke="#f8fafc" stroke-width="5"/>`;
-            } else {
-                svg += `<text x="6" y="${topPad + 22}" fill="#38bdf8" font-size="13" font-weight="bold">${baseFret}fr</text>`;
-                svg += `<line x1="${leftPad}" y1="${topPad}" x2="${leftPad + strGap * 5}" y2="${topPad}" stroke="#94a3b8" stroke-width="2"/>`;
-            }
+            for (let r = 0; r < numRows; r++) {
+                const yBottom = 42 + r * rowHeight;
+                const chunk = notes.slice(r * notesPerRow, (r + 1) * notesPerRow);
 
-            // Trastes horizontales (5 trastes visibles)
-            for (let f = 1; f <= 5; f++) {
-                const y = topPad + f * fretGap;
-                svg += `<line x1="${leftPad}" y1="${y}" x2="${leftPad + strGap * 5}" y2="${y}" stroke="#475569" stroke-width="1.5"/>`;
-            }
+                // 5 Líneas del pentagrama
+                for (let l = 0; l < 5; l++) {
+                    const ly = yBottom + l * lineGap;
+                    svg += `<line x1="15" y1="${ly}" x2="${svgW - 15}" y2="${ly}" stroke="#475569" stroke-width="1"/>`;
+                }
+                svg += `<line x1="15" y1="${yBottom}" x2="15" y2="${yBottom + 4 * lineGap}" stroke="#0f172a" stroke-width="1.5"/>`;
+                svg += `<line x1="${svgW - 15}" y1="${yBottom}" x2="${svgW - 15}" y2="${yBottom + 4 * lineGap}" stroke="#0f172a" stroke-width="1.5"/>`;
 
-            // 6 Cuerdas verticales
-            for (let s = 0; s < 6; s++) {
-                const x = leftPad + s * strGap;
-                svg += `<line x1="${x}" y1="${topPad}" x2="${x}" y2="${topPad + fretGap * 5}" stroke="#cbd5e1" stroke-width="${2.2 - s * 0.2}"/>`;
-            }
+                // Clave
+                svg += `<text x="22" y="${yBottom + 24}" font-size="22" font-weight="bold" fill="#0f172a">${bassClef ? '𝄢' : '𝄞'}</text>`;
+                if (r === 0) {
+                    svg += `<text x="46" y="${yBottom + 14}" font-size="13" font-weight="bold" fill="#0f172a">4</text>`;
+                    svg += `<text x="46" y="${yBottom + 28}" font-size="13" font-weight="bold" fill="#0f172a">4</text>`;
+                }
 
-            // Barra / Cejilla de dedo 1 si aplica
-            if (data.barre) {
-                const relFret = data.barre - baseFret + 1;
-                const y = topPad + (relFret - 0.5) * fretGap;
-                let firstStr = data.frets.findIndex(f => f === data.barre);
-                if (firstStr < 0) firstStr = 0;
-                const x1 = leftPad + firstStr * strGap;
-                const x2 = leftPad + 5 * strGap;
-                svg += `<rect x="${x1 - 7}" y="${y - 7}" width="${x2 - x1 + 14}" height="14" rx="7" fill="#f59e0b" opacity="0.85"/>`;
-            }
+                const startX = 72;
+                const slotW = (svgW - 95) / notesPerRow;
+                let accBeats = 0;
+                let lastChord = '';
 
-            // Puntos de dedos, X y O
-            data.frets.forEach((fret, sIdx) => {
-                const x = leftPad + sIdx * strGap;
-                if (fret === -1) {
-                    svg += `<text x="${x}" y="${topPad - 10}" text-anchor="middle" fill="#ef4444" font-size="13" font-weight="bold">✕</text>`;
-                } else if (fret === 0) {
-                    svg += `<circle cx="${x}" cy="${topPad - 13}" r="5" fill="none" stroke="#22c55e" stroke-width="2"/>`;
-                } else {
-                    const relFret = fret - baseFret + 1;
-                    const y = topPad + (relFret - 0.5) * fretGap;
-                    const fingerNum = data.fingers[sIdx] || '';
-                    svg += `<circle cx="${x}" cy="${y}" r="9" fill="#f59e0b"/>`;
-                    if (fingerNum) {
-                        svg += `<text x="${x}" y="${y + 4}" text-anchor="middle" fill="#000" font-size="11" font-weight="bold">${fingerNum}</text>`;
+                chunk.forEach((nObj, idx) => {
+                    const nx = startX + idx * slotW + slotW * 0.4;
+                    const midiT = nObj.midi + currentSemitones;
+                    const solfege = SOLFEGE_NAMES[((midiT % 12) + 12) % 12];
+                    const step = midiToStaffStep(midiT, bassClef);
+                    // En SVG Y crece hacia abajo, por eso restamos step * stepH
+                    const ny = (yBottom + 4 * lineGap) - step * stepH;
+
+                    const chordT = transposeChord(nObj.chord || '-', currentSemitones);
+                    if (chordT && chordT !== '-' && chordT !== lastChord) {
+                        svg += `<text x="${nx}" y="${yBottom - 12}" text-anchor="middle" font-size="12" font-weight="bold" fill="#0284c7">${chordT}</text>`;
+                        lastChord = chordT;
                     }
-                }
-            });
+
+                    // Línea adicional Do central
+                    if (step <= -2) {
+                        const lyExtra = (yBottom + 4 * lineGap) + lineGap;
+                        svg += `<line x1="${nx - 8}" y1="${lyExtra}" x2="${nx + 8}" y2="${lyExtra}" stroke="#0f172a" stroke-width="1"/>`;
+                    }
+
+                    // Cabeza de la nota
+                    const isHalf = nObj.duration === 'half';
+                    svg += `<ellipse cx="${nx}" cy="${ny}" rx="4.8" ry="3.4" fill="${isHalf ? '#ffffff' : '#0f172a'}" stroke="#0f172a" stroke-width="1.3"/>`;
+
+                    // Plica
+                    if (step < 4) {
+                        svg += `<line x1="${nx + 4.3}" y1="${ny}" x2="${nx + 4.3}" y2="${ny - 22}" stroke="#0f172a" stroke-width="1.2"/>`;
+                        if (nObj.duration === 'eighth') {
+                            svg += `<line x1="${nx + 4.3}" y1="${ny - 22}" x2="${nx + 10}" y2="${ny - 16}" stroke="#0f172a" stroke-width="1.4"/>`;
+                        }
+                    } else {
+                        svg += `<line x1="${nx - 4.3}" y1="${ny}" x2="${nx - 4.3}" y2="${ny + 22}" stroke="#0f172a" stroke-width="1.2"/>`;
+                        if (nObj.duration === 'eighth') {
+                            svg += `<line x1="${nx - 4.3}" y1="${ny + 22}" x2="${nx + 1.5}" y2="${ny + 16}" stroke="#0f172a" stroke-width="1.4"/>`;
+                        }
+                    }
+
+                    // Solfeo ('do', 're', 'mi', 'sol'...) debajo del pentagrama
+                    svg += `<text x="${nx}" y="${yBottom + 4 * lineGap + 22}" text-anchor="middle" font-size="11" font-weight="600" fill="#1e293b">${solfege}</text>`;
+
+                    accBeats += (nObj.beats || 1.0);
+                    if (accBeats >= 4.0 && idx < chunk.length - 1) {
+                        const bx = nx + slotW * 0.55;
+                        svg += `<line x1="${bx}" y1="${yBottom}" x2="${bx}" y2="${yBottom + 4 * lineGap}" stroke="#64748b" stroke-width="1"/>`;
+                        accBeats = 0;
+                    }
+                });
+            }
 
             svg += `</svg>`;
-            box.innerHTML = svg;
+            container.innerHTML = svg;
         }
 
-        // Renderizar diagrama SVG de Piano (2 octavas = 14 teclas blancas)
-        function renderPianoSVG(soundingChord) {
-            const box = document.getElementById('piano-diagram-box');
-            const notesLabel = document.getElementById('piano-notes-label');
-            const activeNotes = getChordMidiNotes(soundingChord);
-
-            if (activeNotes.length === 0) {
-                box.innerHTML = '<div class="text-secondary py-4">Sin acorde activo</div>';
-                notesLabel.innerText = 'Notas: -';
-                return;
+        function selectInstrumentSheet(inst) {
+            activeSheetInst = inst;
+            const sel = document.getElementById('sheet-instrument-select');
+            if ([...sel.options].some(o => o.value === inst)) {
+                sel.value = inst;
             }
-
-            const noteNames = activeNotes.map(n => NOTES_SHARP[n % 12]);
-            notesLabel.innerText = `Teclas iluminadas: ${noteNames.join(' - ')}`;
-
-            const whiteW = 28, whiteH = 120;
-            const blackW = 18, blackH = 74;
-            // Mapeo de índices cromáticos (0..23) a teclas blancas y negras
-            const whiteSemis = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23];
-            const blackMap = [
-                { semi: 1, afterWhite: 0 }, { semi: 3, afterWhite: 1 },
-                { semi: 6, afterWhite: 3 }, { semi: 8, afterWhite: 4 }, { semi: 10, afterWhite: 5 },
-                { semi: 13, afterWhite: 7 }, { semi: 15, afterWhite: 8 },
-                { semi: 18, afterWhite: 10 }, { semi: 20, afterWhite: 11 }, { semi: 22, afterWhite: 12 }
-            ];
-
-            const totalW = whiteSemis.length * whiteW;
-            let svg = `<svg width="${totalW}" height="${whiteH + 5}" viewBox="0 0 ${totalW} ${whiteH + 5}">`;
-
-            // Teclas blancas
-            whiteSemis.forEach((semi, idx) => {
-                const x = idx * whiteW;
-                const isLit = activeNotes.includes(semi);
-                const fill = isLit ? '#38bdf8' : '#f8fafc';
-                svg += `<rect x="${x}" y="0" width="${whiteW - 1}" height="${whiteH}" rx="3" fill="${fill}" stroke="#1e293b" stroke-width="1.5"/>`;
-                if (isLit) {
-                    svg += `<text x="${x + whiteW / 2}" y="${whiteH - 10}" text-anchor="middle" fill="#000" font-size="11" font-weight="bold">${NOTES_SHARP[semi % 12]}</text>`;
-                }
-            });
-
-            // Teclas negras
-            blackMap.forEach(bk => {
-                const x = (bk.afterWhite + 1) * whiteW - (blackW / 2);
-                const isLit = activeNotes.includes(bk.semi);
-                const fill = isLit ? '#0284c7' : '#0f172a';
-                svg += `<rect x="${x}" y="0" width="${blackW}" height="${blackH}" rx="2" fill="${fill}" stroke="#000" stroke-width="1.5"/>`;
-                if (isLit) {
-                    svg += `<text x="${x + blackW / 2}" y="${blackH - 8}" text-anchor="middle" fill="#fff" font-size="9" font-weight="bold">${NOTES_SHARP[bk.semi % 12]}</text>`;
-                }
-            });
-
-            svg += `</svg>`;
-            box.innerHTML = svg;
+            renderInteractiveStaff();
+            document.getElementById('staff-render-container').scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
 
-        // Actualizar todo el panel de diagramas y consejo de Capotraste
-        function updateChordDiagrams(soundingChord) {
-            if (!soundingChord || soundingChord === '-') return;
-            selectedChordSounding = soundingChord;
-
-            const guitarShape = transposeChord(soundingChord, -currentCapo);
-            const soundingSongKey = transposeChord(BASE_KEY, currentSemitones);
-            const guitarSongKey = transposeChord(soundingSongKey, -currentCapo);
-
-            document.getElementById('active-chord-pill').innerText = `Acorde activo: ${soundingChord}`;
-            document.getElementById('piano-chord-title').innerText = soundingChord;
-
-            if (currentCapo > 0) {
-                document.getElementById('guitar-chord-title').innerText = `${guitarShape} (Capo ${currentCapo})`;
-                document.getElementById('capo-advice-text').innerHTML =
-                    `🎸 Tocar en tonos de <span class="text-warning">${guitarSongKey}</span> con <span class="text-info">Capo en traste ${currentCapo}</span> → Suena en <span class="text-white">${soundingSongKey}</span>`;
-            } else {
-                document.getElementById('guitar-chord-title').innerText = soundingChord;
-                document.getElementById('capo-advice-text').innerHTML =
-                    `🎸 Tocar en tonos abiertos de <span class="text-warning">${soundingSongKey}</span> (Sin capo)`;
-            }
-
-            renderGuitarSVG(guitarShape);
-            renderPianoSVG(soundingChord);
-        }
-
-        function inspectBadgeChord(inst) {
-            const badge = document.getElementById(`chord-badge-${inst}`);
-            if (badge && badge.innerText !== '-') {
-                updateChordDiagrams(badge.innerText);
-            }
-        }
+        document.getElementById('sheet-instrument-select').addEventListener('change', (e) => {
+            activeSheetInst = e.target.value;
+            renderInteractiveStaff();
+        });
 
         function formatTime(sec) {
             const m = Math.floor(sec / 60);
@@ -484,9 +394,7 @@
             await Promise.all(loadPromises);
 
             Object.values(players).forEach(p => {
-                if (p.buffer && p.buffer.duration > durationSec) {
-                    durationSec = p.buffer.duration;
-                }
+                if (p.buffer && p.buffer.duration > durationSec) durationSec = p.buffer.duration;
             });
 
             document.getElementById('seek-bar').max = durationSec;
@@ -507,7 +415,6 @@
         async function togglePlayPause() {
             await Tone.start();
             const btn = document.getElementById('btn-play-pause');
-
             if (!isPlaying) {
                 const now = Tone.now() + 0.05;
                 Object.values(players).forEach(p => p.start(now, currentOffset));
@@ -529,7 +436,6 @@
             currentOffset = newPos;
             document.getElementById('time-current').innerText = formatTime(newPos);
             updateLiveChords(newPos);
-
             if (isPlaying) {
                 Object.values(players).forEach(p => p.stop());
                 const now = Tone.now() + 0.05;
@@ -538,45 +444,21 @@
             }
         });
 
-        function updatePdfDownloadLink() {
-            const pdfBtn = document.getElementById('btn-download-pdf');
-            pdfBtn.href = `{% url 'stem_studio:download_pdf' project.id %}?semitones=${currentSemitones}&capo=${currentCapo}`;
-        }
-
         document.getElementById('pitch-slider').addEventListener('input', (e) => {
-            const diff = parseInt(e.target.value) - currentSemitones;
             currentSemitones = parseInt(e.target.value);
             document.getElementById('pitch-val').innerText = (currentSemitones > 0 ? '+' : '') + currentSemitones;
             document.getElementById('current-key').innerText = transposeChord(BASE_KEY, currentSemitones);
 
-            updatePdfDownloadLink();
-
-            Object.values(players).forEach(p => {
-                p.detune = currentSemitones * 100;
-            });
-
-            selectedChordSounding = transposeChord(selectedChordSounding, diff);
-            updateChordDiagrams(selectedChordSounding);
-            renderLyricsSheet();
+            Object.values(players).forEach(p => p.detune = currentSemitones * 100);
+            renderInteractiveStaff();
             updateLiveChords(getCurrentPosition());
-        });
-
-        document.getElementById('capo-select').addEventListener('change', (e) => {
-            currentCapo = parseInt(e.target.value);
-            updatePdfDownloadLink();
-            updateChordDiagrams(selectedChordSounding);
-            renderLyricsSheet();
         });
 
         document.getElementById('tempo-slider').addEventListener('input', (e) => {
             const pos = getCurrentPosition();
             currentTempo = parseFloat(e.target.value);
             document.getElementById('tempo-val').innerText = currentTempo.toFixed(2);
-
-            Object.values(players).forEach(p => {
-                p.playbackRate = currentTempo;
-            });
-
+            Object.values(players).forEach(p => p.playbackRate = currentTempo);
             if (isPlaying) {
                 currentOffset = pos;
                 playStartedAt = Tone.now();
@@ -617,11 +499,8 @@
             trackState[inst].solo = !trackState[inst].solo;
             const row = document.querySelector(`.stem-row[data-instrument="${inst}"]`);
             const btn = row.querySelector('.btn-solo');
-            if (trackState[inst].solo) {
-                btn.classList.replace('btn-outline-info', 'btn-info');
-            } else {
-                btn.classList.replace('btn-info', 'btn-outline-info');
-            }
+            if (trackState[inst].solo) btn.classList.replace('btn-outline-info', 'btn-info');
+            else btn.classList.replace('btn-info', 'btn-outline-info');
             applyTrackVolumes();
         }
 
@@ -640,52 +519,8 @@
                 const badge = document.getElementById(`chord-badge-${inst}`);
                 if (!badge) return;
                 const tl = CHORDS_TIMELINE[inst] || CHORDS_TIMELINE['full'] || [];
-                const rawChord = getChordAt(tl, pos);
-                badge.innerText = transposeChord(rawChord, currentSemitones);
+                badge.innerText = transposeChord(getChordAt(tl, pos), currentSemitones);
             });
-
-            // Actualizar diagramas visuales con el acorde global en tiempo real
-            const fullRaw = getChordAt(CHORDS_TIMELINE['full'] || [], pos);
-            const fullSounding = transposeChord(fullRaw, currentSemitones);
-            if (fullSounding && fullSounding !== '-') {
-                updateChordDiagrams(fullSounding);
-            }
-        }
-
-        function renderLyricsSheet() {
-            const container = document.getElementById('lyrics-sheet-container');
-            if (!LYRICS_CHORDS || LYRICS_CHORDS.length === 0) {
-                container.innerHTML = '<p class="text-secondary mb-0">No se detectó letra cantada en esta canción.</p>';
-                return;
-            }
-
-            let html = '';
-            LYRICS_CHORDS.forEach(line => {
-                const text = line.text || '';
-                const sortedChords = [...(line.chords || [])].sort((a, b) => (a.pos || 0) - (b.pos || 0));
-
-                let chordHtml = '';
-                let cursor = 0;
-                sortedChords.forEach(ch => {
-                    const soundingName = transposeChord(ch.chord, currentSemitones);
-                    if (!soundingName || soundingName === '-') return;
-                    const displayLabel = currentCapo > 0 ? transposeChord(soundingName, -currentCapo) : soundingName;
-                    const pos = ch.pos || 0;
-                    if (pos > cursor) {
-                        chordHtml += '&nbsp;'.repeat(pos - cursor);
-                    }
-                    chordHtml += `<span class="badge bg-info text-dark me-1" style="cursor:pointer;" onclick="updateChordDiagrams('${soundingName}')" title="Ver postura de ${displayLabel} (Suena ${soundingName})">${displayLabel}</span>`;
-                    cursor = pos + displayLabel.length + 1;
-                });
-
-                html += `
-                    <div class="mb-3">
-                        <div style="min-height: 22px;">${chordHtml}</div>
-                        <div class="text-light">${text}</div>
-                    </div>
-                `;
-            });
-            container.innerHTML = html;
         }
 
         setInterval(() => {
@@ -694,7 +529,6 @@
             document.getElementById('seek-bar').value = pos;
             document.getElementById('time-current').innerText = formatTime(pos);
             updateLiveChords(pos);
-
             if (pos >= durationSec) {
                 isPlaying = false;
                 currentOffset = 0;
@@ -717,18 +551,9 @@
             try {
                 const res = await fetch("{% url 'stem_studio:export_mix' project.id %}", {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRFToken': '{{ csrf_token }}'
-                    },
-                    body: JSON.stringify({
-                        volumes: finalVolumes,
-                        semitones: currentSemitones,
-                        tempo: currentTempo,
-                        format: format
-                    })
+                    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
+                    body: JSON.stringify({ volumes: finalVolumes, semitones: currentSemitones, tempo: currentTempo, format: format })
                 });
-
                 if (!res.ok) throw new Error('Error al exportar mezcla');
                 const blob = await res.blob();
                 const url = window.URL.createObjectURL(blob);
@@ -747,9 +572,7 @@
             }
         }
 
-        // Inicializar diagramas con la tonalidad original de la canción
-        updateChordDiagrams(BASE_KEY || 'C');
-        renderLyricsSheet();
+        renderInteractiveStaff();
         initAudioEngine();
     </script>
 {% endif %}

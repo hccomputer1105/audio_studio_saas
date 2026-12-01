@@ -59,6 +59,7 @@ def try_reuse_stem_cache(new_project) -> bool:
         new_project.musical_key = cached.musical_key
         new_project.bpm = cached.bpm
         new_project.chords_timeline = cached.chords_timeline
+        new_project.notes_timeline = cached.notes_timeline
         new_project.lyrics_chords_data = cached.lyrics_chords_data
         new_project.status = 'COMPLETED'
         new_project.progress = 100
@@ -120,3 +121,4 @@ def try_reuse_karaoke_cache(new_project) -> bool:
         return True
 
     return False
+

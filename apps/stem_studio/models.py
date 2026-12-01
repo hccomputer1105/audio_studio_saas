@@ -29,6 +29,7 @@ class AudioProject(models.Model):
     musical_key = models.CharField(max_length=40, blank=True, default="", verbose_name="Tonalidad")
     bpm = models.PositiveIntegerField(null=True, blank=True, verbose_name="BPM")
     chords_timeline = models.JSONField(default=dict, blank=True)
+    notes_timeline = models.JSONField(default=dict, blank=True)
     lyrics_chords_data = models.JSONField(default=list, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -40,11 +41,13 @@ class AudioProject(models.Model):
 class StemTrack(models.Model):
     INSTRUMENT_CHOICES = [
         ('vocals', 'Voz (Vocals)'),
-        ('drums', 'Batería (Drums)'),
-        ('bass', 'Bajo (Bass)'),
-        ('guitar', 'Guitarra (Guitar)'),
         ('piano', 'Piano / Teclados'),
-        ('other', 'Otros Instrumentos'),
+        ('trumpet', 'Trompeta (Brass Agudo)'),
+        ('trombone', 'Trombón (Brass Grave)'),
+        ('guitar', 'Guitarra (Guitar)'),
+        ('bass', 'Bajo (Bass)'),
+        ('drums', 'Batería (Drums)'),
+        ('other', 'Otros / Ensamble'),
     ]
 
     project = models.ForeignKey(AudioProject, on_delete=models.CASCADE, related_name='stems')

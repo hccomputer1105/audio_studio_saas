@@ -13,7 +13,7 @@ import imageio_ffmpeg
 from apps.accounts.decorators import module_required
 from .models import AudioProject
 from .tasks import process_audio_stems
-from .music_analysis import generate_chord_sheet_pdf
+from .music_analysis import generate_instrument_sheet_pdf, INSTRUMENT_LABELS
 from .cache_utils import compute_uploaded_file_sha256, try_reuse_stem_cache
 
 
@@ -54,12 +54,11 @@ def studio_home(request):
             progress_stage="Verificando huella de audio..."
         )
 
-        # Verificar si esta misma canción ya fue procesada antes
         if try_reuse_stem_cache(project):
-            messages.success(request, "⚡ ¡Canción reconocida en caché! Pistas y acordes cargados al instante sin espera.")
+            messages.success(request, "⚡ ¡Canción reconocida en caché! Pistas y partituras cargadas al instante.")
         else:
             process_audio_stems.delay(project.id)
-            messages.success(request, "Audio enviado. Analizando tono y separando pistas con IA...")
+            messages.success(request, "Audio enviado. Separando Piano, Trompeta, Trombón y generando partituras...")
 
         return redirect('stem_studio:project_detail', project_id=project.id)
 
@@ -75,6 +74,7 @@ def project_detail(request, project_id):
     return render(request, 'stem_studio/project_detail.html', {
         'project': project,
         'chords_timeline_json': json.dumps(project.chords_timeline or {}),
+        'notes_timeline_json': json.dumps(project.notes_timeline or {}),
         'lyrics_chords_json': json.dumps(project.lyrics_chords_data or []),
     })
 
@@ -129,12 +129,13 @@ def delete_project(request, project_id):
 def download_chords_pdf(request, project_id):
     project = get_object_or_404(AudioProject, id=project_id, user=request.user)
     semitones = int(request.GET.get('semitones', 0))
-    capo = int(request.GET.get('capo', 0))
-    pdf_bytes = generate_chord_sheet_pdf(project, semitones=semitones, capo=capo)
+    instrument = request.GET.get('instrument', 'piano')
+    pdf_bytes = generate_instrument_sheet_pdf(project, instrument=instrument, semitones=semitones)
 
+    inst_name = INSTRUMENT_LABELS.get(instrument, instrument).replace(' ', '_')
     response = HttpResponse(pdf_bytes, content_type='application/pdf')
-    safe_title = "".join(c for c in project.title if c.isalnum() or c in (' ', '-', '_')).strip() or "Cifrado"
-    response['Content-Disposition'] = f'attachment; filename="{safe_title}_Cifrado.pdf"'
+    safe_title = "".join(c for c in project.title if c.isalnum() or c in (' ', '-', '_')).strip() or "Partitura"
+    response['Content-Disposition'] = f'attachment; filename="{safe_title}_{inst_name}_Partitura.pdf"'
     return response
 
 
